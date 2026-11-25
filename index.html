@@ -567,18 +567,18 @@
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><button type="button" onclick="cdAddAnswer(false)" class="rounded-2xl font-black active:scale-95" style="min-height:72px;font-size:28px;background:#334155;color:#fff">✕</button><button type="button" onclick="cdAddAnswer(true)" class="rounded-2xl font-black active:scale-95" style="min-height:72px;font-size:34px;background:#34d399;color:#04140d">+1</button></div>
     </div>
     <button type="button" id="readGoBtn" onclick="readManualGo()" style="display:none;width:100%;max-width:20rem;min-height:48px;margin-bottom:8px;border-radius:14px;border:none;background:#38bdf8;color:#04121f;font-weight:900;font-size:15px">📖 Lancer le livre audio</button>
-    <div id="hrZoneBar" class="w-full max-w-xs mb-2 hidden"></div>
+    <div id="hrZoneBar" class="w-full max-w-xs mb-2 hidden" onclick="hrBarToggle()" style="cursor:pointer"></div>
     <div id="liveCtl" class="w-full max-w-xs" style="display:none;flex-direction:column;gap:8px;margin:2px 0 8px">
       <div id="lcSpd" class="lc-row"><button type="button" class="lc-b" onclick="adjustFreeSpeed(-0.5)" aria-label="Vitesse moins">−</button><span id="lcSpdL" class="lc-l"></span><button type="button" class="lc-b" onclick="adjustFreeSpeed(0.5)" aria-label="Vitesse plus">+</button></div>
-      <div id="lcTime" class="lc-row"><button type="button" class="lc-b lc-t" onclick="adjStageTime(-15)" aria-label="15 secondes de moins">−15 s</button><span class="lc-l" id="lcTimeL"></span><button type="button" class="lc-b lc-t" onclick="adjStageTime(15)" aria-label="15 secondes de plus">+15 s</button></div>
-    </div>
-    <div id="freeSpeedCtl" class="w-full max-w-xs flex flex-col items-center gap-2 mb-1 hidden" style="display:flex;flex-direction:column;align-items:center;gap:.5rem">
-      <span id="freeSpeedLbl" class="hidden"></span>
-      <div id="freePenteRow" class="lc-row" style="display:flex">
+      <div id="freePenteRow" class="lc-row" style="display:none">
         <button onclick="adjustFreePente(-0.5)" aria-label="Pente moins" class="lc-b">−</button>
         <span id="freePenteLbl" class="lc-l"></span>
         <button onclick="adjustFreePente(0.5)" aria-label="Pente plus" class="lc-b">+</button>
       </div>
+      <div id="lcTime" class="lc-row"><button type="button" class="lc-b lc-t" onclick="adjStageTime(-15)" aria-label="15 secondes de moins">−15 s</button><span class="lc-l" id="lcTimeL"></span><button type="button" class="lc-b lc-t" onclick="adjStageTime(15)" aria-label="15 secondes de plus">+15 s</button></div>
+    </div>
+    <div id="freeSpeedCtl" class="w-full max-w-xs flex flex-col items-center gap-2 mb-1 hidden" style="display:flex;flex-direction:column;align-items:center;gap:.5rem">
+      <span id="freeSpeedLbl" class="hidden"></span>
     </div>
 
     <!-- BOUTONS DE COMMANDE : DÉMARRER/PAUSE puis RECOMMENCER en dessous -->
@@ -762,7 +762,7 @@
               <input type="number" id="cfgNbBlocs" value="1" min="1" max="20" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-bold text-white focus:outline-none focus:border-sky-500" oninput="recalculateModalTotals()">
             </div>
             <div>
-              <label class="text-[9px] text-slate-400 uppercase font-semibold block mb-1">Récup entre blocs (min)</label>
+              <label class="text-[9px] text-slate-400 uppercase font-semibold block mb-1">Récup entre blocs (min) <span style="text-transform:none;font-weight:600">· si 2 blocs ou +</span></label>
               <input type="number" id="cfgRecupBloc" value="0" min="0" step="0.5" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-bold text-white focus:outline-none focus:border-sky-500" oninput="recalculateModalTotals()">
             </div>
             <div class="hidden">
@@ -782,6 +782,7 @@
           </div>
           <span class="text-[9px] text-slate-500 block mb-1.5">Touchez « min » / « km » pour saisir une durée ou une distance (convertie en temps avec la vitesse).</span>
           <div id="pyramidRowsContainer" class="space-y-1.5 max-h-56 overflow-y-auto custom-scroll pr-1"></div>
+          <div id="cfgNoRecWarn" style="display:none;margin-top:8px;padding:10px;border-radius:12px;background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.55);font-size:12.5px;color:#fed7aa;line-height:1.4"></div>
         </div>
 
       </div>
@@ -2484,10 +2485,19 @@
     let bigDisplayMode = 'speed';
     let circleMode = 'main', circleLabUntil = 0;
     try { circleMode = localStorage.getItem('tapis_circle_mode') || 'main'; } catch (e) { }
+    // Temps restant estimé : séance au temps = temps restant ; séance à la distance (dehors, course, test) = km restants à ta vitesse réelle
+    function etaRemainingMs() {
+      const s = getActiveSession() || {}, rem = timerState.totalRemainingMs || 0;
+      const distMode = s.type !== 'tapis' && ((s.pyramide || []).some(p => p.unit === 'km') || s.kind === 'test' || s.kind === 'course');
+      if (!distMode) return rem;
+      const planned = timerState.stages.reduce((a, st) => a + (+st.speed || 0) * st.durationSec / 3600, 0), done = kmDistanceNow() || 0;
+      let v = 0; try { v = gpsSpeedAvg(120) || 0; } catch (e) { } if (!(v > 3)) { const el = (timerState.totalSessionMs - rem) / 3600000; v = el > 0.03 && done > 0.2 ? done / el : 0; }
+      return v > 3 && planned > done ? (planned - done) / v * 3600000 : rem;
+    }
     function circleModes() {
       const s = getActiveSession() || {}, st = timerState.stages[timerState.currentStageIndex], spRow = s.type === 'tapis' && st && !st.isFree;
       if (s.free) return ['main', 'elapsed', 'dist', 'clock'];
-      return spRow ? ['main', 'total', 'elapsed', 'dist', 'clock'] : ['main', 'segment', 'total', 'elapsed', 'dist', 'clock'];
+      return spRow ? ['main', 'total', 'eta', 'elapsed', 'dist', 'clock'] : ['main', 'segment', 'total', 'eta', 'elapsed', 'dist', 'clock'];
     }
     function dispInfo(dm) {
       const hm = ms => ms >= 3600e3 ? `${Math.floor(ms / 3600e3)}:${formatMMSS(Math.floor((ms % 3600e3) / 1000))}` : formatMMSS(Math.floor(ms / 1000));
@@ -2495,6 +2505,7 @@
       if (dm === 'elapsed') return { txt: hm(timerState.totalSessionMs - timerState.totalRemainingMs), col: '#7dd3fc', lab: 'depuis le début' };
       if (dm === 'dist') { let k = 0; try { k = kmDistanceNow() || 0; } catch (e) { } return { txt: k.toFixed(2).replace('.', ','), col: '#6ee7b7', lab: 'km parcourus' }; }
       if (dm === 'clock') return { txt: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), col: '#cbd5e1', lab: 'heure' };
+      if (dm === 'eta') return { txt: new Date(Date.now() + etaRemainingMs()).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), col: '#f9a8d4', lab: 'fin estimée' };
       return { txt: hm(Math.ceil(timerState.totalRemainingMs / 1000) * 1000), col: '#ffffff', lab: 'reste séance' };
     }
     function toggleBigDisplay() {
@@ -2575,8 +2586,9 @@
             void w; if (l) l.innerHTML = `<b${curStage.plannedSec !== undefined && curStage.plannedSec !== curStage.durationSec ? ' style="color:#fcd34d"' : ''}>${formatMMSS(curStage.durationSec)}</b>`; }
           if (was !== on) setTimeout(() => fitCircle(true), 0); }
         if (nav) { const was = nav.style.display !== 'none'; nav.style.display = navOn ? 'flex' : 'none'; nav.classList.toggle('hidden', !navOn); if (was !== navOn) setTimeout(() => fitCircle(true), 0); } }
-      { const pr = document.getElementById('freePenteRow'), wOn = !sess.free && sess.type === 'tapis' && timerState.sessionStarted && !timerState.finished && curStage && (curStage.type === 'chauffe' || curStage.type === 'recup');
-        if (pr) { pr.classList.toggle('hidden', !sess.free && !wOn); pr.style.display = sess.free || wOn ? 'flex' : 'none'; }
+      { const pr = document.getElementById('freePenteRow'), wOn = !sess.free && sess.type === 'tapis' && timerState.sessionStarted && !timerState.finished && !!curStage && !curStage.isFree;
+        const pOn = (sess.free && sess.type === 'tapis') || wOn;
+        if (pr) { const was = pr.style.display !== 'none'; pr.classList.toggle('hidden', !pOn); pr.style.display = pOn ? 'flex' : 'none'; if (was !== pOn) setTimeout(() => fitCircle(true), 0); }
         if (wOn) { const pl = document.getElementById('freePenteLbl'); if (pl) pl.innerHTML = `<b>${String(stagePente(curStage, sess)).replace('.', ',')} %</b>`; } }
       { const was = document.body.classList.contains('free-ctl'), now2 = !!(fsc && !fsc.classList.contains('hidden'));
         document.body.classList.toggle('free-ctl', now2); if (was !== now2) setTimeout(() => fitCircle(true), 30); }
@@ -6181,6 +6193,7 @@ Réponds uniquement en JSON : {"minutes":27.5,"explication":"2 phrases courtes e
       recalculateModalTotals();
     }
 
+    function cfgAddRecSeg() { modalPyramid = readPyramidFromDOM(); modalPyramid.push({ speed: Math.max(8, Math.round(runnerEF() - 1)), duration: 2, unit: 'min' }); renderPyramidRows(); recalculateModalTotals(); }
     function addPyramidRow() {
       modalPyramid = readPyramidFromDOM();
       const last = modalPyramid[modalPyramid.length - 1] || { speed: 10, duration: 1, unit: 'min' };
@@ -6222,8 +6235,14 @@ Réponds uniquement en JSON : {"minutes":27.5,"explication":"2 phrases courtes e
     function readModalSessionValuesKind() { return readModalSessionValues(); }
 
     function recalculateModalTotals() {
+      { const nb = parseInt((document.getElementById('cfgNbBlocs') || {}).value) || 1, rb = document.getElementById('cfgRecupBloc'); if (rb && rb.parentElement) { rb.parentElement.style.opacity = nb > 1 ? '' : '.35'; rb.disabled = nb <= 1; rb.title = nb > 1 ? '' : 'Seulement avec plusieurs blocs'; } }
       const v = readModalSessionValues();
       try { updateKindHints(v); } catch (e) { }
+      try { // plusieurs répétitions sans segment de récup : on prévient (la « récup entre blocs » ne compte qu'avec 2 blocs ou plus)
+        const w = document.getElementById('cfgNoRecWarn'), P = v.pyramide || [], reps = +v.repet || 1, sp = P.map(q => +q.speed || 0), mx = Math.max(...sp, 0);
+        const noRec = reps > 1 && P.length && P.every(q => (+q.speed || 0) >= mx - 1) && !(+v.nbBlocs > 1 && +v.recupBloc > 0);
+        if (w) { w.style.display = noRec ? 'block' : 'none'; if (noRec) w.innerHTML = `⚠️ <b>Aucune récup entre les ${reps} répétitions</b> : elles s'enchaînent sans pause. Pour une récup, ajoute un palier lent après l'effort (ex. 2 min à ${formatSpeed(Math.max(8, Math.round(runnerEF() - 1))).replace('.', ',')} km/h). <button type="button" onclick="cfgAddRecSeg()" style="display:block;margin-top:6px;width:100%;min-height:40px;border-radius:10px;border:none;background:#fb923c;color:#1c0a02;font-weight:900;font-size:13px">＋ Ajouter une récup de 2 min</button>`; }
+      } catch (e) { }
       try {
         const el = document.getElementById('cfgEstLine');
         if (el) {
@@ -8138,6 +8157,7 @@ Réponds uniquement en JSON : {"avis":"2 phrases courtes en tutoyant","resume":"
             ${tap ? fld('Pente (%)', `<input data-f="pente" type="text" inputmode="decimal" ${inS} value="${String(+hh.pente || 0).replace('.', ',')}">`) : ''}
           </div>
           <div style="display:flex;flex-direction:column;gap:4px">${lab('Ressenti')}<div data-f="feel" data-v="${fe}" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${FE.map(([k, e, l]) => `<button type="button" data-k="${k}" onclick="histInfoFeel(this)" aria-label="${l}" style="min-height:52px;border-radius:12px;font-size:22px;border:${k === fe ? '2px solid #f59e0b' : '1px solid #334155'};background:${k === fe ? 'rgba(245,158,11,.2)' : '#1e293b'}">${e}<span style="display:block;font-size:10px;font-weight:800;color:#cbd5e1">${l}</span></button>`).join('')}</div></div>
+          ${hh.cross ? '' : fld('🛠️ Ce qui s\'est vraiment passé (corrige les données)', `<textarea data-f="corr" rows="3" ${inS.replace('min-height:46px', 'min-height:76px')} placeholder="Ex. : pas de récup entre les fractions, j'ai enchaîné les 3 × 8 min ; ou : tapis arrêté 2 min au milieu">${plEsc(hh.correction || '')}</textarea>`)}
           <button type="button" onclick="histInfoSave('${uid}')" style="min-height:48px;border-radius:12px;border:none;background:#f59e0b;color:#1a1204;font-size:15px;font-weight:900">✓ Enregistrer</button>
         </div></details>`;
     }
@@ -8155,7 +8175,9 @@ Réponds uniquement en JSON : {"avis":"2 phrases courtes en tutoyant","resume":"
       const du = parseFloat(String(v('dur') || '').replace(',', '.')); if (du > 0) h.durationMin = du;
       const pe = v('pente'); if (pe !== null && pe !== '') { const p = parseFloat(String(pe).replace(',', '.')); if (isFinite(p)) h.pente = p; }
       const fe = v('feel'); if (fe) h.feeling = fe;
+      const co = v('corr'), corrCh = co !== null && String(co).trim() !== (h.correction || ''); if (co !== null) { const c2 = String(co).trim().slice(0, 1200); if (c2) h.correction = c2; else delete h.correction; }
       window.__histEdit = ''; saveAppData(); histRefreshAll(); showToast('✓ Séance mise à jour');
+      if (corrCh && h.id && getGeminiKey()) setTimeout(() => histReanalyze(h.id), 300);
     }
     // Bouton crayon d'une séance faite : ouvre le Récap avec les infos à modifier
     function histEditOpen(id) {
@@ -11932,7 +11954,7 @@ Règles : "vitesse_kmh" = vitesse moyenne réaliste sur tout le parcours pour un
       return 'Changements faits par le coureur pendant la séance : ' + log.map(x => x.extra ? `${mm(x.t)} : ${x.name}` : `${mm(x.t)} (${x.name}) : vitesse ${formatSpeed(x.from)} → ${formatSpeed(x.to)} km/h${x.next ? `, appliquée aussi aux ${x.next} répétitions suivantes` : ''}`).join(' ; ') + '.';
     }
     // ---------- Approche de la zone rouge (Z5 : 90 % de la FC max)
-    function redZoneAlert(cur, hr, now) {
+    function redZoneAlert(cur, hr, now) { // hr : FC instantanée (comparée à une FC MAX) ; pour une cible moyenne, la moyenne du segment
       const fc = runnerFcMax(), ss = getActiveSession() || {};
       if (!fc || !hr || ss.kind === 'test' || ss.kind === 'course' || isRecoveryStage(cur)) return false;
       const en = appData.audioSettings.voiceLang === 'en';
@@ -11944,9 +11966,19 @@ Règles : "vitesse_kmh" = vitesse moyenne réaliste sur tout le parcours pour un
         over = en ? `Above your target max heart rate: ${hr}, target ${lim}. Relax your shoulders and breathe.` : `Tu dépasses ta FC max cible : ${hr}, ta cible est ${lim}. Relâche les épaules et respire.`;
         near = en ? `Close to your target max heart rate: ${hr}, target ${lim}.` : `Tu es proche de ta FC max cible : ${hr}, ta cible est ${lim}.`;
       } else if (g && main && g.kind === 'moy') {
-        lim = g.hi;
-        over = en ? `Above your target average heart rate: ${hr}, target ${g.lo} to ${g.hi}. Ease off a little.` : `Tu dépasses ta FC moyenne cible : ${hr}, ta cible est de ${g.lo} à ${g.hi}. Ralentis un peu.`;
-        near = en ? `Close to the top of your target average heart rate: ${hr}, target ${g.lo} to ${g.hi}.` : `Tu es proche du haut de ta FC moyenne cible : ${hr}, ta cible est de ${g.lo} à ${g.hi}.`;
+        // 1) FC instantanée comparée à la FC MAX cible du segment
+        let T0 = null; try { T0 = hrTargetFor(cur); } catch (e) { }
+        const mxT = +(g.max || (T0 && T0.max) || (ss.cardio && (ss.cardio.max || ss.cardio.fcMax)) || 0);
+        if (mxT && hr > mxT) {
+          if (!runData.maxSince) runData.maxSince = now;
+          if (now - runData.maxSince > 8000 && now - (runData.maxAt || 0) > 120000) { runData.maxAt = now;
+            speakLive(en ? `Above the max heart rate for this segment: ${hr}, max ${mxT}. Relax and ease off a little.` : `Tu dépasses la FC max cible du segment : ${hr}, ton max est ${mxT}. Relâche et ralentis un peu.`); return true; }
+        } else runData.maxSince = 0;
+        // 2) cible MOYENNE : moyenne du segment (au moins 1 min) comparée à la moyenne cible
+        const ha = hrSegAvg(60); if (!ha) { runData.redSince = 0; return false; }
+        hr = ha; lim = g.hi;
+        over = en ? `Your average heart rate on this segment is ${ha}, above your average target of ${g.lo} to ${g.hi}. Ease off a little.` : `Ta FC moyenne sur ce segment est de ${ha}, au-dessus de ta moyenne cible de ${g.lo} à ${g.hi}. Ralentis un peu.`;
+        near = en ? `Average heart rate ${ha} on this segment, close to the top of your target, ${g.hi}.` : `FC moyenne de ${ha} sur ce segment, proche du haut de ta cible, ${g.hi}.`;
       } else {
         lim = pctToBpm(0.9);
         over = en ? `Close to your max heart rate: ${hr}, max ${fc}. Relax your shoulders and breathe.` : `Tu es proche de ta FC max : ${hr}, ton max est à ${fc}. Relâche les épaules et respire.`;
@@ -12129,6 +12161,15 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       speakLive(en ? 'Great, one more repetition added!' : 'Super, on ajoute une répétition !');
     }
     // ---------- Barre de zone cardio
+    let hrBarMode = 'inst'; try { hrBarMode = localStorage.getItem('tapis_hrbar') || 'inst'; } catch (e) { }
+    function hrBarToggle() { hrBarMode = hrBarMode === 'avg' ? 'inst' : 'avg'; try { localStorage.setItem('tapis_hrbar', hrBarMode); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); updateHrZoneBar(); }
+    // Début du segment en cours (temps de séance) et cardio moyen depuis (en sautant les 30 premières secondes : le cardio monte en retard)
+    function stageElapsedSec() { const st = timerState.stages[timerState.currentStageIndex]; return st ? Math.max(0, (st.durationSec * 1000 - timerState.stageRemainingMs) / 1000) : 0; }
+    function hrSegAvg(minSec, skipSec = 30) {
+      const el = stageElapsedSec(); if (el < (minSec || 0)) return null;
+      const now = Date.now(), t0 = now - (el - Math.min(skipSec, el / 2)) * 1000, a = (runData.hrSamples || []).filter(x => x.t >= t0).map(x => x.hr);
+      return a.length >= 8 ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    }
     function updateHrZoneBar() {
       const bar = document.getElementById('hrZoneBar'); if (!bar) return;
       const fc = runnerFcMax(), now = Date.now(), hr = runData.hr && now - runData.hrAt < 8000 ? runData.hr : null;
@@ -12140,7 +12181,16 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       const lo = pctToBpm(lims[z]), hi = pctToBpm(lims[z + 1]);
       const pos = Math.max(0, Math.min(1, (hr - lo) / Math.max(1, hi - lo)));
       const c = RC_HR_Z[z][1];
-      bar.innerHTML = `<div style="text-align:center;font-size:4rem;font-weight:900;line-height:.95;color:${c};letter-spacing:-.02em">${hr}</div>
+      const cur = timerState.stages[timerState.currentStageIndex], T = cur ? hrTargetFor(cur) : null, avgM = hrBarMode === 'avg', ha = avgM ? hrSegAvg(20, 20) : null;
+      const val = avgM && ha ? ha : hr, vc = avgM && ha ? (RC_HR_Z[Math.max(0, Math.min(4, zoneNum(ha) - 1))] || RC_HR_Z[z])[1] : c;
+      let side = '';
+      if (T) {
+        if (avgM) { const s = val > T.hi ? '>' : val < T.lo ? '<' : '✓', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
+          side = `<div style="display:flex;flex-direction:column;align-items:flex-start;line-height:1"><b style="font-size:1.5rem;color:${col}">${s} ${T.lo}-${T.hi}</b><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase">moy cible</span></div>`; }
+        else { const mx = T.max || T.hi, s = val > mx ? '>' : '<', col = val > mx ? '#f87171' : '#34d399';
+          side = `<div style="display:flex;flex-direction:column;align-items:flex-start;line-height:1"><b style="font-size:1.6rem;color:${col}">${s} ${mx}</b><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase">max cible</span></div>`; }
+      }
+      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:14px"><div style="display:flex;flex-direction:column;align-items:center;line-height:.95"><span style="font-size:4rem;font-weight:900;color:${vc};letter-spacing:-.02em">${val}</span>${avgM ? `<span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:2px">${ha ? 'moy segment' : 'moy dans 20 s'}</span>` : ''}</div>${side}</div>
         <div style="position:relative;height:26px;margin-top:6px;border-radius:13px;background:${c};display:flex;align-items:center;justify-content:center">
           <span style="font-size:15px;font-weight:900;color:#04121f">Z${z + 1}</span>
           <div style="position:absolute;top:-4px;left:calc(${(pos * 100).toFixed(1)}% - 3px);width:6px;height:34px;border-radius:3px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.8)"></div></div>`;
@@ -12406,7 +12456,7 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       if (!cur || cur.type !== 'palier' || cur.isFree) return false;
       const fast = cur.intensity === 'fast', shortRep = fast && cur.durationSec < 150;
       if (shortRep) return false;
-      const h = hrAvg(20); if (!h) return false;
+      const h = hrSegAvg(fast ? 60 : 90); if (!h) return false; // moyenne du segment, comparée à la fourchette moyenne visée
       const en = appData.audioSettings.voiceLang === 'en', tap = (getActiveSession() || {}).type === 'tapis';
       const st = runData.hrAdv || (runData.hrAdv = { dir: 0, since: 0 });
       const lowLim = hT.lo - 8 - (tap ? tapisHrEff() : 0);
@@ -12417,10 +12467,10 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       if (now - st.since < need || now - (runData.lastHrAt || 0) < gap) return false;
       runData.lastHrAt = now;
       const zn = zoneNum(h);
-      if (dir > 0) speakOpt(en ? `Heart rate ${h}, zone ${zn}: above your target of ${hT.lo} to ${hT.hi}. Slow down a little${tap ? ', half a kilometre per hour' : ''}.`
-        : `Cardio ${h}, zone ${zn} : au-dessus de ta cible, ${hT.lo} à ${hT.hi}. Ralentis un peu${tap ? ', d\'un demi kilomètre heure' : ''}.`);
-      else speakOpt(en ? `Heart rate ${h}, zone ${zn}: below your target of ${hT.lo} to ${hT.hi}. You can speed up slightly${tap ? ', half a kilometre per hour' : ''}.`
-        : `Cardio ${h}, zone ${zn} : en dessous de ta cible, ${hT.lo} à ${hT.hi}. Tu peux accélérer légèrement${tap ? ', d\'un demi kilomètre heure' : ''}.`);
+      if (dir > 0) speakOpt(en ? `Average heart rate on this segment ${h}, zone ${zn}: above your target of ${hT.lo} to ${hT.hi}. Slow down a little${tap ? ', half a kilometre per hour' : ''}.`
+        : `Cardio moyen du segment ${h}, zone ${zn} : au-dessus de ta cible, ${hT.lo} à ${hT.hi}. Ralentis un peu${tap ? ', d\'un demi kilomètre heure' : ''}.`);
+      else speakOpt(en ? `Average heart rate on this segment ${h}, zone ${zn}: below your target of ${hT.lo} to ${hT.hi}. You can speed up slightly${tap ? ', half a kilometre per hour' : ''}.`
+        : `Cardio moyen du segment ${h}, zone ${zn} : en dessous de ta cible, ${hT.lo} à ${hT.hi}. Tu peux accélérer légèrement${tap ? ', d\'un demi kilomètre heure' : ''}.`);
       return true;
     }
     // Info cardio régulière (fréquence choisie) : valeur, zone et position par rapport à la cible
@@ -14773,7 +14823,8 @@ La note /10 dépend d'abord du chrono par rapport à la cible : plus rapide que 
       const feelLbl = { green: 'facile', yellow: 'équilibré', orange: 'exigeant', red: 'trop dur' }[feelVal] || feelVal;
       return `Tu es un coach de course à pied expert. ${coachToneText()}
 Analyse cette séance déjà réalisée${nShots ? ' à partir des captures d\'écran de ma montre GPS ci-jointes et' : ''} des informations ci-dessous.
-${histKindPromptText(h)}Séance : ${h.sessionTitle} le ${h.date} ; ${h.details || 'détail non précisé'} ; durée ${(+h.durationMin || 0).toFixed(0)} min${h.plannedMin ? ` (prévue ${h.plannedMin} min)` : ''}${h.endedEarly ? ' — arrêtée avant la fin' : ''} ; pente ${h.pente} % ; vitesses en km/h ; ressenti ${feelLbl}${note ? ` ; note : « ${note} »` : ''}${h.summary && summaryText(h.summary) ? ` ; capteurs : ${summaryText(h.summary)}` : ''}.
+${histKindPromptText(h)}${h.correction ? `CORRECTION DU COUREUR (prioritaire sur les données enregistrées, tiens-en compte partout) : ${h.correction}
+` : ''}Séance : ${h.sessionTitle} le ${h.date} ; ${h.details || 'détail non précisé'} ; durée ${(+h.durationMin || 0).toFixed(0)} min${h.plannedMin ? ` (prévue ${h.plannedMin} min)` : ''}${h.endedEarly ? ' — arrêtée avant la fin' : ''} ; pente ${h.pente} % ; vitesses en km/h ; ressenti ${feelLbl}${note ? ` ; note : « ${note} »` : ''}${h.summary && summaryText(h.summary) ? ` ; capteurs : ${summaryText(h.summary)}` : ''}.
 ${speedLogText(h.speedChanges)}
 ${zonesText()}
 ${h.seg && h.seg.length ? `Moyennes par segment (mesurées par l'app, avec la zone) :\n${segStatsTextZ(h.seg)}\n` : ''}${(() => { const hs = h.hrShot, sp = h.spShot; if (!hs && !sp) return ''; const z = hs && Array.isArray(hs.zones_min) && hs.zones_min.some(x => x > 0) ? ` ; minutes par zone Z1→Z5 : ${hs.zones_min.join(', ')}` : ''; return `Données lues sur la capture de la montre (fiables, à utiliser) :${hs && hs.fc_moy ? ` FC moyenne ${hs.fc_moy}` : ''}${hs && hs.fc_max ? ` ; FC max ${hs.fc_max}` : ''}${z}${sp && sp.moy ? ` ; vitesse moyenne ${sp.moy} km/h` : ''}${sp && sp.km ? ` ; distance ${sp.km} km` : ''}${sp && sp.dur ? ` ; durée ${sp.dur} min` : ''}.\n`; })()}${(() => { const tk = trackWithShot(h.track, h.hrShot); return `${trackInsights(tk) ? `Courbes : ${trackInsights(tk)}.\n` : ''}${trackSlicesText(tk) ? trackSlicesText(tk) + '\n' : ''}`; })()}${recentCapacityText(histISO(h))}
@@ -17035,9 +17086,13 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         ${lab('Contenu')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${seg(m === 'news', '📰 Actualité', setM('news'))}${seg(m === 'topic', '💡 Thèmes', setM('topic'))}</div>
         ${m === 'topic' ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${radioThemes().map(t => { const on = c.themes.includes(t), a = JSON.stringify(t).replace(/"/g, '&quot;'); return `<button type="button" onclick="radioToggleTheme(${a})" style="min-height:38px;padding:0 12px;border-radius:99px;font-size:13px;font-weight:800;${on ? 'background:rgba(167,139,250,.25);border:1px solid #a78bfa;color:#fff' : 'background:#0f172a;border:1px solid #334155;color:#94a3b8'}">${on ? '✓ ' : ''}${plEsc(t)}</button>`; }).join('')}</div>
           <div style="display:flex;gap:6px"><input id="radioNewTheme" type="text" maxlength="80" placeholder="＋ Nouveau thème" class="pm-in" style="flex:1;height:44px;font-size:14px" onkeydown="if(event.key==='Enter')radioAddTheme()"><button type="button" onclick="radioAddTheme()" style="width:48px;border-radius:12px;border:none;background:#a78bfa;color:#160b2e;font-weight:900;font-size:20px">＋</button></div>` : ''}
-        ${lab('Fréquence')}<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${[5, 10, 15].map(x => seg(c.every === x, `${x} min`, `setRadio({every:${x}})`)).join('')}${seg(!c.every, '♾️ Continu', 'setRadio({every:0})')}</div>
+        ${lab('Fréquence')}<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px">${[5, 10, 15].map(x => seg(c.every === x, `${x} min`, `setRadio({every:${x}})`)).join('')}${seg(c.every === 0, '♾️ Continu', 'setRadio({every:0})')}${seg(c.every < 0, '👆 Au bouton', 'setRadio({every:-1})')}</div>
+        ${c.every < 0 ? '<span style="font-size:11.5px;color:#64748b">Pendant la séance, un bouton « 📰 Une news » lance la suivante quand tu veux.</span>' : ''}
         ${lab('Quand')}<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${[['warm', '🔥 Échauffement'], ['main', '🏃 Séance'], ['cool', '🧊 Retour au calme']].map(([k, l]) => seg(c.when.includes(k), (c.when.includes(k) ? '✓ ' : '') + l, `radioWhen('${k}')`)).join('')}</div>
-        <span style="font-size:11.5px;color:#64748b">Sortie longue : tout du long. Jamais pendant un effort rapide.</span>
+        ${m === 'topic' ? `${lab('📍 Ma ville (infos locales)')}<input type="text" class="pm-in" style="height:44px;font-size:14px" placeholder="Ex. : Grenoble" value="${plEsc(appData.audioSettings.newsCity || '')}" onchange="appData.audioSettings.newsCity=this.value.trim().slice(0,60);saveAppData();Object.keys(radioCache).forEach(k=>delete radioCache[k]);radio.items=[];radio.idx=0;">
+          ${lab('📏 Rayon autour de ta ville')}<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px">${[[0, 'Ville'], [5, '5 km'], [15, '15 km'], [30, '30 km'], [50, '50 km']].map(([v, l]) => seg(radioRadius() === v, l, `appData.audioSettings.newsRadius=${v};saveAppData();Object.keys(radioCache).forEach(k=>delete radioCache[k]);radio.items=[];radio.idx=0;mediaRender()`)).join('')}</div>
+          <span style="font-size:11.5px;color:#64748b">Ajoute le thème « Infos locales » : le coach cherche dans la presse et les magazines de ta ville (événements de la semaine, nouveautés…).</span>` : ''}
+        <span style="font-size:11.5px;color:#64748b">Sortie longue : tout du long. Jamais pendant un effort rapide. La musique reste en fond, moins forte, pendant les news.</span>
       </div>`;
     }
     function annOpen() { annDirty = false; openMediaModal('ann'); }
@@ -19969,7 +20024,8 @@ Réponds uniquement en JSON : {"verdict":"ok|attention|deconseille","avis":"1 à
         const st = timerState.stages[timerState.currentStageIndex], sess = getActiveSession();
         if (!st || !sess || sess.type !== 'tapis') return;
         const to = Math.max(0, Math.min(15, Math.round((stagePente(st, sess) + delta) * 2) / 2)); st.pente = to;
-        if (st.type === 'chauffe' || st.type === 'recup') { timerState.stages.forEach(x => { if ((x.type === 'chauffe' || x.type === 'recup') && x !== st && timerState.stages.indexOf(x) > timerState.currentStageIndex) x.pente = to; }); runnerProfile().warmPente = to; saveAppData(); }
+        { const same = x => (st.type === 'chauffe' || st.type === 'recup') ? (x.type === 'chauffe' || x.type === 'recup') : isRecoveryStage(st) ? isRecoveryStage(x) : (x.type === st.type && x.intensity === st.intensity && !isRecoveryStage(x)); timerState.stages.forEach((x, k) => { if (k > timerState.currentStageIndex && same(x)) x.pente = to; }); }
+        if (st.type === 'chauffe' || st.type === 'recup') { runnerProfile().warmPente = to; saveAppData(); }
         updateUIHeaderAndCircle(); saveLiveRun(); return;
       }
       freeSession.pente = Math.max(0, Math.min(15, Math.round(((parseFloat(freeSession.pente) || 0) + delta) * 2) / 2));
@@ -19991,13 +20047,19 @@ Réponds uniquement en JSON : {"verdict":"ok|attention|deconseille","avis":"1 à
     // ==================== ANIMATIONS PENDANT LA SÉANCE ====================
     let radio = { items: [], idx: 0, lastAt: 0, loading: false, key: '', said: 0 };
     let radioDraft = null;
-    function radioThemes() { const a = appData.audioSettings; if (!Array.isArray(a.radioThemes)) a.radioThemes = ['Histoire de la course à pied', 'Astronomie', 'Nature et animaux']; return a.radioThemes; }
+    function radioThemes() { const a = appData.audioSettings; if (!Array.isArray(a.radioThemes)) a.radioThemes = ['Histoire de la course à pied', 'Astronomie', 'Nature et animaux']; if (!a.radioLocalAdded) { a.radioLocalAdded = 1; if (!a.radioThemes.some(radioIsLocal)) a.radioThemes.push('Infos locales'); } return a.radioThemes; }
     function radioCfg() {
       const c = Object.assign({ mode: 'off', topic: '', every: 5, start: 'now', lastMode: 'news', when: ['main'] }, appData.audioSettings.radio || {}); if (!Array.isArray(c.when) || !c.when.length) c.when = ['main'];
       if (!Array.isArray(c.themes)) { c.themes = c.topic ? [c.topic] : []; if (c.topic && !radioThemes().includes(c.topic)) radioThemes().push(c.topic); }
       c.themes = c.themes.filter(t => radioThemes().includes(t));
       c.topic = c.themes.join(', ');
       return c;
+    }
+    function radioRadius() { const r = appData.audioSettings.newsRadius; return r === undefined ? 15 : +r || 0; }
+    function radioIsLocal(t) { return /\blocal|locales?\b|ma ville|mon quartier|près de chez moi|autour de chez moi/i.test(String(t || '')); }
+    function radioCity() {
+      const v = String(appData.audioSettings.newsCity || '').trim(); if (v) return v + (radioRadius() ? ` (et les communes dans un rayon de ${radioRadius()} km)` : '');
+      const g = runData && runData.gps && runData.gps.last; return g && g.lat ? `position GPS ${(+g.lat).toFixed(3)}, ${(+g.lon).toFixed(3)}` : '';
     }
     function radioToggleTheme(t) { const c = radioCfg(); const th = c.themes.includes(t) ? c.themes.filter(x => x !== t) : c.themes.concat(t); setRadio({ themes: th }); }
     function radioAddTheme() {
@@ -20057,14 +20119,18 @@ Réponds uniquement en JSON : {"verdict":"ok|attention|deconseille","avis":"1 à
       if (radio.key === radioKey(c) && radio.items.length - radio.idx >= 2) return;
       radio.loading = true;
       const total = Math.max(20, (timerState.totalSessionMs || 0) / 60000 || 45);
-      const n = c.every ? Math.max(3, Math.min(14, Math.ceil(total / c.every) + 1)) : 8;
+      const n = c.every > 0 ? Math.max(3, Math.min(14, Math.ceil(total / c.every) + 1)) : c.every < 0 ? 5 : 8;
       const en = appData.audioSettings.voiceLang === 'en', lang = en ? 'en anglais' : 'en français';
       const already = radio.key === radioKey(c) ? radio.items.slice(-6).map(x => '- ' + x.slice(0, 80)).join('\n') : '';
       const prompt = c.mode === 'news'
         ? `Nous sommes le ${todayISO()}. Utilise la recherche Google pour trouver l'actualité du jour (France et monde, plus un peu de sport, de science ou de culture). Écris ${n} brèves radio ${lang}, une par sujet différent, chacune de 4 à 5 phrases (70 à 100 mots) : le fait, son contexte et un détail concret ou une conséquence, claires à l'oral, ton neutre et factuel, sans chiffres compliqués, sans détails morbides. Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
 Réponds uniquement avec un tableau JSON de chaînes de caractères.`
-        : `Écris ${n} courtes chroniques radio ${lang} ${c.themes && c.themes.length > 1 ? `sur ces thèmes, en alternant de l'un à l'autre : ${c.themes.map(t => `« ${t} »`).join(', ')}` : `sur le thème « ${c.topic} »`}, pour accompagner un coureur pendant son footing. Chaque chronique : 4 à 6 phrases (70 à 110 mots), un fait, une anecdote ou une info différente, vivante et facile à suivre à l'oral, sans liste ni chiffres compliqués. Si le sujet porte sur l'actualité, utilise la recherche Google pour des infos récentes et exactes (nous sommes le ${todayISO()}). Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
-Réponds uniquement avec un tableau JSON de chaînes de caractères.`;
+        : (() => { const loc = (c.themes || []).filter(radioIsLocal), oth = (c.themes || []).filter(t => !radioIsLocal(t)), city = radioCity();
+          return `Nous sommes le ${todayISO()}. Écris ${n} chroniques radio ${lang} ${c.themes && c.themes.length > 1 ? `sur ces thèmes, en alternant de l'un à l'autre : ${c.themes.map(t => `« ${t} »`).join(', ')}` : `sur le thème « ${c.topic} »`}, pour accompagner un coureur pendant sa séance.
+${oth.length ? `Le coureur a choisi ${oth.map(t => `« ${t} »`).join(', ')} parce qu'il S'Y CONNAÎT déjà : niveau connaisseur. Pas de généralités, pas de définitions ni de rappels de base, pas d'anecdotes archi-connues. Utilise la recherche Google pour des infos RÉCENTES et pointues (idéalement des 2 dernières semaines) : nouveautés, sorties, résultats, annonces, études, débats, coulisses, tendances, avec des noms, des dates, des lieux et un chiffre clé quand c'est utile.
+` : ''}${loc.length ? `Pour ${loc.map(t => `« ${t} »`).join(', ')} : infos LOCALES de ${city ? `${city}` : 'la ville du coureur'}${radioRadius() ? ` : couvre aussi les villes et villages alentour jusqu'à ${radioRadius()} km (cite le nom de la commune à chaque info)` : ' (uniquement la ville)'}. Cherche dans la presse et les magazines locaux (quotidien régional, magazine municipal, agendas culturels et sportifs, site de la mairie, offices de tourisme) : événements à venir dans les 7 prochains jours (quoi, où, quand, horaires), nouveautés (ouvertures de commerces, restaurants, travaux, transports), sport local et décisions municipales. Uniquement du concret et vérifiable, jamais de générique.
+` : ''}Chaque chronique : 4 à 6 phrases (70 à 110 mots), UNE info précise et différente, son contexte et pourquoi c'est intéressant, vivante à l'oral, sans liste ni avalanche de chiffres. Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
+Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       try {
         const txt = await geminiText([{ text: prompt }], { search: true, maxTokens: 7000 });
         const a = txt.indexOf('['), b = txt.lastIndexOf(']');
@@ -20094,8 +20160,12 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`;
       if (!aiClips.has(k)) { try { const cl = await Promise.race([aiFetchClip(t), sleep(9000).then(() => null)]); if (cl) aiClips.set(k, cl); } catch (e) { } }
       const cl = aiClips.get(k); if (!cl || tl.active) { speakLive(t); return; }
       try { logSpoken(t); } catch (e) { }
-      const whole = spConnected() && timerState.sessionStarted;
-      if (whole && sp.playing) { // fondu de la musique avant la news, puis pause
+      // Clip entier seulement si c'est notre Spotify qui joue (on le met en pause puis on le relance nous-mêmes).
+      // Sinon (Audible, podcast, autre app) : morceaux de moins de 5 s, coupés aux silences → le téléphone ne prend le son que
+      // « temporairement » et l'autre app reprend toute seule à la fin de la news.
+      // La musique reste en fond, baissée par le téléphone comme pour les annonces du coach (lecture par morceaux de moins de 5 s)
+      const whole = false;
+      if (whole && sp.playing) {
         const v0 = sp.vol != null ? +sp.vol : 70, low = Math.max(0, Math.round(v0 * 0.12));
         const ok = await spFade(v0, low, 1800);
         sp.pausedByUs = true; try { await spApi('PUT', '/me/player/pause'); sp.playing = false; } catch (e) { }
@@ -20104,6 +20174,30 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`;
       }
       aiPlayClips([cl], k, null, whole);
     }
+    // Boutons des news pendant la séance : arrêter celle en cours, couper pour la séance, ou en lancer une (mode « au bouton »)
+    function newsStop(all) {
+      try { cancelSpeech(); } catch (e) { } radio.playing = false; radio.fetching = false; radio.endAt = Date.now();
+      if (all) { radio.sessOff = true; showToast('🔕 News coupées pour cette séance'); }
+      newsCtlSync();
+    }
+    async function newsGo() {
+      const c = radioCfg(); if (c.mode === 'off' || radio.playing) return; radio.sessOff = false;
+      if (radio.idx >= radio.items.length) { showToast('📰 Préparation de la news…'); radio.onReady = () => newsGo(); radioPrepare(); return; }
+      if (isSpeaking()) { try { cancelSpeech(); } catch (e) { } }
+      const t = radioSpoken(radio.items[radio.idx++]); radio.lastAt = (timerState.totalSessionMs || 0) - (timerState.totalRemainingMs || 0); radio.said++; radio.playing = true; radio.endAt = 0;
+      radioPlay(t); if (radio.items.length - radio.idx < 2) radioPrepare(); else radioPrefetch(); newsCtlSync();
+    }
+    function newsCtlSync() {
+      let b = document.getElementById('newsCtl'); const hz = document.getElementById('hrZoneBar'); if (!hz) return;
+      if (!b) { b = document.createElement('div'); b.id = 'newsCtl'; b.className = 'w-full max-w-xs'; b.style.cssText = 'display:none;gap:6px;margin-bottom:8px'; hz.parentElement.insertBefore(b, hz); }
+      const c = radioCfg(), live = timerState.sessionStarted && !timerState.finished && c.mode !== 'off' && (c.mode !== 'topic' || c.topic);
+      const playing = live && radio.playing, manual = live && c.every < 0 && !playing;
+      const st = 'min-height:44px;border-radius:12px;font-weight:900;font-size:14px;flex:1';
+      const html = playing ? `<button type="button" onclick="newsStop(false)" style="${st};border:none;background:#a78bfa;color:#160b2e">⏹ Stop news</button><button type="button" onclick="newsStop(true)" style="${st};border:1px solid #a78bfa;background:transparent;color:#ddd6fe">🔕 Plus de news</button>`
+        : manual ? `<button type="button" onclick="newsGo()" style="${st};border:none;background:#a78bfa;color:#160b2e">📰 Une news</button>` : '';
+      if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; b.style.display = html ? 'flex' : 'none'; setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
+    }
+    setInterval(() => { try { newsCtlSync(); } catch (e) { } }, 800);
     function radioTick(cur, stageElMs, remMs) {
       const c = radioCfg();
       if (c.mode === 'off' || (c.mode === 'topic' && !c.topic) || !timerState.isRunning || !cur || cur.isFree === undefined && false) return;
@@ -20117,6 +20211,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`;
       if (!radio.lastAt) radio.lastAt = 1;
       if (radio.playing && !radio.fetching && !isSpeaking()) { radio.playing = false; radio.endAt = Date.now(); }
       if (radio.playing) return;
+      if (c.every < 0 || radio.sessOff) return; // lancement au bouton, ou news coupées pour cette séance
       if (radio.lastAt !== 1 && (c.every ? el - radio.lastAt < c.every * 60000 : Date.now() - (radio.endAt || 0) < 30000)) return;
       if (radio.idx >= radio.items.length) { if (radio.items.length - radio.idx < 2) radioPrepare(); return; }
       if (cur.intensity === 'fast' || (!longRun && (remMs < 50000 || stageElMs < 15000))) return;
