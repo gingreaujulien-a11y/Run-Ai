@@ -566,8 +566,9 @@
       <div style="font-size:14px;font-weight:800;color:#d1fae5;text-align:center;margin-bottom:8px">Encore de l'énergie ? Une série de plus avant le retour au calme</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><button type="button" onclick="cdAddAnswer(false)" class="rounded-2xl font-black active:scale-95" style="min-height:72px;font-size:28px;background:#334155;color:#fff">✕</button><button type="button" onclick="cdAddAnswer(true)" class="rounded-2xl font-black active:scale-95" style="min-height:72px;font-size:34px;background:#34d399;color:#04140d">+1</button></div>
     </div>
+    <button type="button" id="ytGoBtn" onclick="ytGo()" style="display:none;width:100%;max-width:20rem;min-height:48px;margin-bottom:8px;border-radius:14px;border:none;background:#ef4444;color:#fff;font-weight:900;font-size:15px">▶️ Lancer la vidéo</button>
     <button type="button" id="readGoBtn" onclick="readManualGo()" style="display:none;width:100%;max-width:20rem;min-height:48px;margin-bottom:8px;border-radius:14px;border:none;background:#38bdf8;color:#04121f;font-weight:900;font-size:15px">📖 Lancer le livre audio</button>
-    <div id="hrZoneBar" class="w-full max-w-xs mb-2 hidden" onclick="hrBarToggle()" style="cursor:pointer"></div>
+    <div id="hrZoneBar" class="w-full max-w-xs mb-2 hidden" onpointerup="hrBarToggle(event)" style="cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;padding:4px 0"></div>
     <div id="liveCtl" class="w-full max-w-xs" style="display:none;flex-direction:column;gap:8px;margin:2px 0 8px">
       <div id="lcSpd" class="lc-row"><button type="button" class="lc-b" onclick="adjustFreeSpeed(-0.5)" aria-label="Vitesse moins">−</button><span id="lcSpdL" class="lc-l"></span><button type="button" class="lc-b" onclick="adjustFreeSpeed(0.5)" aria-label="Vitesse plus">+</button></div>
       <div id="freePenteRow" class="lc-row" style="display:none">
@@ -2729,7 +2730,7 @@
     // Le contexte audio est mis en veille dès qu'il ne sert plus : il ne garde pas la main sur la sortie son
     function scheduleAudioSuspend() {
       clearTimeout(audioSuspendTimer);
-      if (tl.active) return;
+      if (tl.active || (typeof newsSrc !== 'undefined' && newsSrc)) return;
       audioSuspendTimer = setTimeout(() => {
         if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
       }, 2500);
@@ -3483,6 +3484,7 @@
       } catch (e) { setTimeout(aiPlayNext, 0); }
     }
     function aiStop() {
+      try { if (typeof newsSrcStop === 'function') newsSrcStop(); } catch (e) {}
       aiQueue.length = 0;
       aiPlaying = false;
       if (aiAudioEl) { try { aiAudioEl.pause(); } catch (e) {} }
@@ -4661,7 +4663,7 @@
       { const ir = document.getElementById('idleRow'), cr = document.getElementById('ctlRow');
         if (ir) ir.classList.toggle('hidden', st !== 'idle'); if (cr) cr.classList.toggle('hidden', st === 'idle');
         { try { updateReadBtn(); updateSpBtn(); } catch (e) { } }
-        { const yb = document.getElementById('ytBtn'); if (yb) { const tap = (getActiveSession() || {}).type === 'tapis'; yb.classList.toggle('hidden', !tap); yb.textContent = '▶️ Vidéo YouTube : ' + (ytCfg().on && ytCfg().url ? (ytCfg().title || 'activée') : 'aucune'); } }
+        { const yb = document.getElementById('ytBtn'); if (yb) { const tap = (getActiveSession() || {}).type === 'tapis'; yb.classList.toggle('hidden', !tap); yb.textContent = '▶️ Vidéo YouTube : ' + (ytCfg().on && (ytCfg().url || ytIds(ytCfg()).length) ? (ytCfg().title || 'activée') : 'aucune'); } }
         { let fr = false; try { fr = !!freeSession || !!(getActiveSession() || {}).free; } catch (e) { } void fr; } try { prepRender(); } catch (e) { } }
       if (st === 'idle') {
         txt.classList.remove('hidden');
@@ -12162,7 +12164,7 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
     }
     // ---------- Barre de zone cardio
     let hrBarMode = 'inst'; try { hrBarMode = localStorage.getItem('tapis_hrbar') || 'inst'; } catch (e) { }
-    function hrBarToggle() { hrBarMode = hrBarMode === 'avg' ? 'inst' : 'avg'; try { localStorage.setItem('tapis_hrbar', hrBarMode); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); updateHrZoneBar(); }
+    function hrBarToggle(ev) { if (ev && ev.pointerType === 'mouse' && ev.button) return; if (Date.now() - (window.__hrTgAt || 0) < 350) return; window.__hrTgAt = Date.now(); hrBarMode = hrBarMode === 'avg' ? 'inst' : 'avg'; try { localStorage.setItem('tapis_hrbar', hrBarMode); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); updateHrZoneBar(); }
     // Début du segment en cours (temps de séance) et cardio moyen depuis (en sautant les 30 premières secondes : le cardio monte en retard)
     function stageElapsedSec() { const st = timerState.stages[timerState.currentStageIndex]; return st ? Math.max(0, (st.durationSec * 1000 - timerState.stageRemainingMs) / 1000) : 0; }
     function hrSegAvg(minSec, skipSec = 30) {
@@ -12184,16 +12186,19 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       const cur = timerState.stages[timerState.currentStageIndex], T = cur ? hrTargetFor(cur) : null, avgM = hrBarMode === 'avg', ha = avgM ? hrSegAvg(20, 20) : null;
       const val = avgM && ha ? ha : hr, vc = avgM && ha ? (RC_HR_Z[Math.max(0, Math.min(4, zoneNum(ha) - 1))] || RC_HR_Z[z])[1] : c;
       let side = '';
+      const FS = T && avgM ? '2.7rem' : T ? '3.4rem' : '4rem';
       if (T) {
-        if (avgM) { const s = val > T.hi ? '>' : val < T.lo ? '<' : '✓', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
-          side = `<div style="display:flex;flex-direction:column;align-items:flex-start;line-height:1"><b style="font-size:1.5rem;color:${col}">${s} ${T.lo}-${T.hi}</b><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase">moy cible</span></div>`; }
+        const box = (txt, col, lab) => `<div style="display:flex;flex-direction:column;align-items:center;line-height:.95;min-width:0"><span style="font-size:${FS};font-weight:900;color:${col};letter-spacing:-.03em;white-space:nowrap">${txt}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px;white-space:nowrap">${lab}</span></div>`;
+        if (avgM) { const s = val > T.hi ? '>' : val < T.lo ? '<' : '', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
+          side = box(`${s ? `<span style="font-size:.6em">${s}</span>` : ''}${T.lo}-${T.hi}`, col, 'moy cible'); }
         else { const mx = T.max || T.hi, s = val > mx ? '>' : '<', col = val > mx ? '#f87171' : '#34d399';
-          side = `<div style="display:flex;flex-direction:column;align-items:flex-start;line-height:1"><b style="font-size:1.6rem;color:${col}">${s} ${mx}</b><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase">max cible</span></div>`; }
+          side = box(`<span style="font-size:.6em">${s}</span>${mx}`, col, 'max cible'); }
       }
-      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:14px"><div style="display:flex;flex-direction:column;align-items:center;line-height:.95"><span style="font-size:4rem;font-weight:900;color:${vc};letter-spacing:-.02em">${val}</span>${avgM ? `<span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:2px">${ha ? 'moy segment' : 'moy dans 20 s'}</span>` : ''}</div>${side}</div>
+      const html = `<div style="display:flex;align-items:flex-start;justify-content:space-around;gap:10px"><div style="display:flex;flex-direction:column;align-items:center;line-height:.95"><span style="font-size:${FS};font-weight:900;color:${vc};letter-spacing:-.03em">${val}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px">${avgM ? (ha ? 'moy segment' : 'moy dans 20 s') : 'FC instant.'}</span></div>${side}</div>
         <div style="position:relative;height:26px;margin-top:6px;border-radius:13px;background:${c};display:flex;align-items:center;justify-content:center">
           <span style="font-size:15px;font-weight:900;color:#04121f">Z${z + 1}</span>
           <div style="position:absolute;top:-4px;left:calc(${(pos * 100).toFixed(1)}% - 3px);width:6px;height:34px;border-radius:3px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.8)"></div></div>`;
+      if (bar.dataset.h !== html) { bar.dataset.h = html; bar.innerHTML = html; }
     }
     function fmtDistSpeech(km) {
       const en = appData.audioSettings.voiceLang === 'en';
@@ -14136,7 +14141,7 @@ Réponds uniquement en JSON : {"choix":[{"i":0,"pourquoi":"8 mots max, en tutoya
       if (!timerState.stages[timerState.currentStageIndex]) { showToast("Séance vide : ajoutez au moins un segment"); return; }
       requestFullscreenSafe(); aiUnlock(); getAudioContext();
       btAutoReconnect();
-      try { ytStart(); } catch (e) { }
+      yt.startedOnce = false; try { ytStart(); } catch (e) { }
       try { spEnsurePl(); } catch (e) { }
       if (moveStartWanted()) { moveArm(); return; }
       if (appData.audioSettings.startCountdown === false) { startTimer({ skipCountdown: true, afterCountdown: true }); return; }
@@ -17092,6 +17097,11 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         ${m === 'topic' ? `${lab('📍 Ma ville (infos locales)')}<input type="text" class="pm-in" style="height:44px;font-size:14px" placeholder="Ex. : Grenoble" value="${plEsc(appData.audioSettings.newsCity || '')}" onchange="appData.audioSettings.newsCity=this.value.trim().slice(0,60);saveAppData();Object.keys(radioCache).forEach(k=>delete radioCache[k]);radio.items=[];radio.idx=0;">
           ${lab('📏 Rayon autour de ta ville')}<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px">${[[0, 'Ville'], [5, '5 km'], [15, '15 km'], [30, '30 km'], [50, '50 km']].map(([v, l]) => seg(radioRadius() === v, l, `appData.audioSettings.newsRadius=${v};saveAppData();Object.keys(radioCache).forEach(k=>delete radioCache[k]);radio.items=[];radio.idx=0;mediaRender()`)).join('')}</div>
           <span style="font-size:11.5px;color:#64748b">Ajoute le thème « Infos locales » : le coach cherche dans la presse et les magazines de ta ville (événements de la semaine, nouveautés…).</span>` : ''}
+        ${lab('⏱️ Durée de chaque news')}<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px">${[['short', 'Courte'], ['med', 'Moyenne'], ['long', 'Longue']].map(([k, l]) => seg(newsLen() === k, l, `appData.audioSettings.newsLen='${k}';saveAppData();radio.items=radio.items.slice(0,radio.idx);radio.key='';mediaRender()`)).join('')}</div>
+        <span style="font-size:11.5px;color:#64748b">Courte ≈ 20 s · Moyenne ≈ 40 s · Longue ≈ 1 min 10.</span>
+        ${lab('🎙️ Vitesse de lecture des news')}<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px">${[[1, 'Normale'], [1.15, 'Rapide'], [1.3, '⚡ Très rapide'], [1.45, '🚀 Max']].map(([v, l]) => seg(Math.abs(newsRate() - v) < 0.06, l, `appData.audioSettings.newsRate=${v};saveAppData();mediaRender()`)).join('')}</div>
+        ${lab('🔉 Musique pendant les news')}<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px">${[[0.15, 'Très basse'], [0.3, 'Basse'], [0.5, 'Moyenne']].map(([v, l]) => seg(Math.abs((+appData.audioSettings.newsDuck || 0.3) - v) < 0.01, l, `appData.audioSettings.newsDuck=${v};saveAppData();mediaRender()`)).join('')}</div>
+        <span style="font-size:11.5px;color:#64748b">Avec Spotify connecté, la musique continue moins fort et la news est lue d'un seul tenant. Avec une autre appli (Audible…), c'est le téléphone qui baisse le son.</span>
         <span style="font-size:11.5px;color:#64748b">Sortie longue : tout du long. Jamais pendant un effort rapide. La musique reste en fond, moins forte, pendant les news.</span>
       </div>`;
     }
@@ -20110,7 +20120,10 @@ Réponds uniquement en JSON : {"verdict":"ok|attention|deconseille","avis":"1 à
       try { renderScriptOptions(); } catch (e) { } try { mediaRender(); } catch (e) { } try { prepRender(); } catch (e) { }
     }
     const radioCache = {};
-    function radioKey(c) { return `${c.mode}|${c.topic}|${todayISO()}`; }
+    function radioKey(c) { return `${c.mode}|${c.topic}|${newsLen()}|${todayISO()}`; }
+    function newsLen() { const v = appData.audioSettings.newsLen; return v === 'short' || v === 'long' ? v : 'med'; }
+    function newsLenTxt() { return { short: '2 à 3 phrases (40 à 60 mots), juste l\'essentiel', med: '4 à 5 phrases (70 à 100 mots)', long: '7 à 9 phrases (130 à 170 mots), avec plus de contexte et de détails' }[newsLen()]; }
+    function newsRate() { return Math.min(1.5, Math.max(0.85, parseFloat(appData.audioSettings.newsRate) || 1.15)); }
     async function radioPrepare() {
       const c = radioCfg();
       if (readMute()) return;
@@ -20123,13 +20136,13 @@ Réponds uniquement en JSON : {"verdict":"ok|attention|deconseille","avis":"1 à
       const en = appData.audioSettings.voiceLang === 'en', lang = en ? 'en anglais' : 'en français';
       const already = radio.key === radioKey(c) ? radio.items.slice(-6).map(x => '- ' + x.slice(0, 80)).join('\n') : '';
       const prompt = c.mode === 'news'
-        ? `Nous sommes le ${todayISO()}. Utilise la recherche Google pour trouver l'actualité du jour (France et monde, plus un peu de sport, de science ou de culture). Écris ${n} brèves radio ${lang}, une par sujet différent, chacune de 4 à 5 phrases (70 à 100 mots) : le fait, son contexte et un détail concret ou une conséquence, claires à l'oral, ton neutre et factuel, sans chiffres compliqués, sans détails morbides. Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
+        ? `Nous sommes le ${todayISO()}. Utilise la recherche Google pour trouver l'actualité du jour (France et monde, plus un peu de sport, de science ou de culture). Écris ${n} brèves radio ${lang}, une par sujet différent, chacune de ${newsLenTxt()} : le fait, son contexte et un détail concret ou une conséquence, claires à l'oral, ton neutre et factuel, sans chiffres compliqués, sans détails morbides. Aucun lien avec la course à pied, le sport de l'auditeur ou son entraînement. Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
 Réponds uniquement avec un tableau JSON de chaînes de caractères.`
         : (() => { const loc = (c.themes || []).filter(radioIsLocal), oth = (c.themes || []).filter(t => !radioIsLocal(t)), city = radioCity();
-          return `Nous sommes le ${todayISO()}. Écris ${n} chroniques radio ${lang} ${c.themes && c.themes.length > 1 ? `sur ces thèmes, en alternant de l'un à l'autre : ${c.themes.map(t => `« ${t} »`).join(', ')}` : `sur le thème « ${c.topic} »`}, pour accompagner un coureur pendant sa séance.
-${oth.length ? `Le coureur a choisi ${oth.map(t => `« ${t} »`).join(', ')} parce qu'il S'Y CONNAÎT déjà : niveau connaisseur. Pas de généralités, pas de définitions ni de rappels de base, pas d'anecdotes archi-connues. Utilise la recherche Google pour des infos RÉCENTES et pointues (idéalement des 2 dernières semaines) : nouveautés, sorties, résultats, annonces, études, débats, coulisses, tendances, avec des noms, des dates, des lieux et un chiffre clé quand c'est utile.
-` : ''}${loc.length ? `Pour ${loc.map(t => `« ${t} »`).join(', ')} : infos LOCALES de ${city ? `${city}` : 'la ville du coureur'}${radioRadius() ? ` : couvre aussi les villes et villages alentour jusqu'à ${radioRadius()} km (cite le nom de la commune à chaque info)` : ' (uniquement la ville)'}. Cherche dans la presse et les magazines locaux (quotidien régional, magazine municipal, agendas culturels et sportifs, site de la mairie, offices de tourisme) : événements à venir dans les 7 prochains jours (quoi, où, quand, horaires), nouveautés (ouvertures de commerces, restaurants, travaux, transports), sport local et décisions municipales. Uniquement du concret et vérifiable, jamais de générique.
-` : ''}Chaque chronique : 4 à 6 phrases (70 à 110 mots), UNE info précise et différente, son contexte et pourquoi c'est intéressant, vivante à l'oral, sans liste ni avalanche de chiffres. Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
+          return `Nous sommes le ${todayISO()}. Écris ${n} chroniques radio ${lang} ${c.themes && c.themes.length > 1 ? `sur ces thèmes, en alternant de l'un à l'autre : ${c.themes.map(t => `« ${t} »`).join(', ')}` : `sur le thème « ${c.topic} »`}.
+${oth.length ? `L'auditeur a choisi ${oth.map(t => `« ${t} »`).join(', ')} parce qu'il S'Y CONNAÎT déjà : niveau connaisseur. Pas de généralités, pas de définitions ni de rappels de base, pas d'anecdotes archi-connues. Utilise la recherche Google pour des infos RÉCENTES et pointues (idéalement des 2 dernières semaines) : nouveautés, sorties, résultats, annonces, études, débats, coulisses, tendances, avec des noms, des dates, des lieux et un chiffre clé quand c'est utile.
+` : ''}${loc.length ? `Pour ${loc.map(t => `« ${t} »`).join(', ')} : infos LOCALES de ${city ? `${city}` : 'la ville de l\'auditeur'}${radioRadius() ? ` : couvre aussi les villes et villages alentour jusqu'à ${radioRadius()} km (cite le nom de la commune à chaque info)` : ' (uniquement la ville)'}. Cherche dans la presse et les magazines locaux (quotidien régional, magazine municipal, agendas culturels et sportifs, site de la mairie, offices de tourisme) : événements à venir dans les 7 prochains jours (quoi, où, quand, horaires), nouveautés (ouvertures de commerces, restaurants, travaux, transports), sport local et décisions municipales. Uniquement du concret et vérifiable, jamais de générique.
+` : ''}Chaque chronique : ${newsLenTxt()}, UNE info précise et différente, son contexte et pourquoi c'est intéressant, vivante à l'oral, sans liste ni avalanche de chiffres. Ne fais AUCUN rapprochement avec la course à pied, le running, l'entraînement ou la séance de l'auditeur (inutile). Pas de « Bonjour », pas de numérotation, pas de liens.${already ? `\nDéjà lues (ne pas répéter) :\n${already}` : ''}
 Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       try {
         const txt = await geminiText([{ text: prompt }], { search: true, maxTokens: 7000 });
@@ -20164,15 +20177,59 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       // Sinon (Audible, podcast, autre app) : morceaux de moins de 5 s, coupés aux silences → le téléphone ne prend le son que
       // « temporairement » et l'autre app reprend toute seule à la fin de la news.
       // La musique reste en fond, baissée par le téléphone comme pour les annonces du coach (lecture par morceaux de moins de 5 s)
-      const whole = false;
-      if (whole && sp.playing) {
-        const v0 = sp.vol != null ? +sp.vol : 70, low = Math.max(0, Math.round(v0 * 0.12));
-        const ok = await spFade(v0, low, 1800);
-        sp.pausedByUs = true; try { await spApi('PUT', '/me/player/pause'); sp.playing = false; } catch (e) { }
-        if (ok) { sp.fadeBack = v0; sp.fadeLow = low; setTimeout(() => { if (sp.fadeBack != null && !sp.playing) { spApi('PUT', `/me/player/volume?volume_percent=${sp.fadeBack}`); sp.fadeBack = null; } }, 6 * 60000); }
-        await sleep(500);
+      // Spotify connecté et en lecture : la news est lue d'un seul tenant (Web Audio, sans prendre la main sur le son)
+      // et le volume Spotify est baissé par l'appli puis remonté → musique continue, aucune coupure.
+      if (spConnected() && sp.playing && !(typeof yt !== 'undefined' && yt.active)) { if (await newsPlayDucked(cl)) return; }
+      // Sinon (Audible, autre appli) : morceaux de moins de 5 s → le téléphone baisse l'autre appli puis la relance
+      aiPlayClips([cl], k, newsRate(), false);
+    }
+    // Accélère la voix sans la rendre aiguë (WSOLA)
+    function timeStretch(x, sr, rate) {
+      if (Math.abs(rate - 1) < 0.02) return x;
+      const N = Math.round(sr * 0.032), Hs = N >> 1, Ha = Math.round(Hs * rate), tol = Math.round(sr * 0.009);
+      const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+      const out = new Float32Array(Math.ceil(x.length / rate) + 2 * N);
+      let prev = -1, so = 0;
+      for (let k = 0; ; k++, so += Hs) {
+        const ideal = k * Ha; if (ideal + N + tol >= x.length || so + N >= out.length) break;
+        let best = ideal;
+        if (prev >= 0) {
+          const ref = prev + Hs; if (ref + N >= x.length) break;
+          let bc = -Infinity;
+          for (let d = -tol; d <= tol; d += 2) { const q = ideal + d; if (q < 0) continue; let c = 0; for (let i = 0; i < N; i += 4) c += x[q + i] * x[ref + i]; if (c > bc) { bc = c; best = q; } }
+        }
+        for (let i = 0; i < N; i++) out[so + i] += x[best + i] * win[i];
+        prev = best;
       }
-      aiPlayClips([cl], k, null, whole);
+      return out.subarray(0, so + N);
+    }
+    let newsSrc = null;
+    function newsSrcStop() { const s0 = newsSrc; newsSrc = null; if (s0) { try { s0.onended = null; s0.stop(); } catch (e) { } try { s0.__done && s0.__done(); } catch (e) { } } }
+    async function newsPlayDucked(cl) {
+      const ctx = getAudioContext(); if (!ctx) return false;
+      try { await ctx.resume(); } catch (e) { }
+      if (ctx.state !== 'running') return false;
+      clearTimeout(audioSuspendTimer);
+      let v0 = sp.vol != null ? +sp.vol : null;
+      try { const j = await spApi('GET', '/me/player'); if (j && j.device && j.device.volume_percent != null) v0 = +j.device.volume_percent; if (j && !j.is_playing) return false; } catch (e) { }
+      if (v0 == null) v0 = 70;
+      const low = Math.max(4, Math.round(v0 * (+appData.audioSettings.newsDuck || 0.3)));
+      const f = new Float32Array(cl.pcm.length); for (let i = 0; i < f.length; i++) f[i] = cl.pcm[i] / 32768;
+      const st = timeStretch(f, cl.sr, newsRate());
+      const pad = Math.round(cl.sr * 0.3), buf = ctx.createBuffer(1, st.length + pad, cl.sr); buf.getChannelData(0).set(st, pad);
+      sp.fadeBack = v0; sp.fadeLow = low;
+      await spFade(v0, low, 1400);
+      if (!radio.playing) { spFade(low, v0, 1200); sp.fadeBack = null; return true; }
+      const g = ctx.createGain(); g.gain.value = Math.min(2.5, aiGain());
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(g); g.connect(ctx.destination);
+      aiPlaying = true; newsSrc = src;
+      await new Promise(res => { src.__done = res; src.onended = () => { if (newsSrc === src) newsSrc = null; res(); }; try { src.start(); } catch (e) { res(); } });
+      aiPlaying = false;
+      if (aiQueue.length) aiPlayNext();
+      await sleep(400);
+      if (sp.fadeBack != null) { const v = sp.fadeBack; sp.fadeBack = null; await spFade(low, v, 2200); }
+      scheduleAudioSuspend();
+      return true;
     }
     // Boutons des news pendant la séance : arrêter celle en cours, couper pour la séance, ou en lancer une (mode « au bouton »)
     function newsStop(all) {
@@ -20189,7 +20246,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
     }
     function newsCtlSync() {
       let b = document.getElementById('newsCtl'); const hz = document.getElementById('hrZoneBar'); if (!hz) return;
-      if (!b) { b = document.createElement('div'); b.id = 'newsCtl'; b.className = 'w-full max-w-xs'; b.style.cssText = 'display:none;gap:6px;margin-bottom:8px'; hz.parentElement.insertBefore(b, hz); }
+      if (!b) { b = document.createElement('div'); b.id = 'newsCtl'; b.className = 'w-full max-w-xs'; b.style.cssText = 'display:none;gap:6px;margin-top:8px'; hz.parentElement.insertBefore(b, hz.nextSibling); }
       const c = radioCfg(), live = timerState.sessionStarted && !timerState.finished && c.mode !== 'off' && (c.mode !== 'topic' || c.topic);
       const playing = live && radio.playing, manual = live && c.every < 0 && !playing;
       const st = 'min-height:44px;border-radius:12px;font-weight:900;font-size:14px;flex:1';
@@ -20880,7 +20937,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
           <button type="button" onclick="ytOpenSite()" style="min-height:52px;border-radius:14px;border:none;background:#ef4444;color:#fff;font-weight:900;font-size:13.5px">1. Ouvrir YouTube</button>
           <button type="button" onclick="ytPaste()" style="min-height:52px;border-radius:14px;border:1px solid #ef4444;background:rgba(239,68,68,.12);color:#fecaca;font-weight:900;font-size:13.5px">2. 📋 Coller le lien</button></div>
         <span style="font-size:12.5px;color:#94a3b8;line-height:1.4">Dans YouTube, ouvre la vidéo ou la playlist, touche <b>Partager › Copier le lien</b>, reviens ici et touche <b>Coller le lien</b>.</span>
-        <span style="font-size:13px;color:#94a3b8;line-height:1.4">Ou colle le lien d'une vidéo ou d'une playlist YouTube. Elle démarre avec la séance, se met en pause avec elle, et se met en pause pendant les annonces du coach. L'écran doit rester allumé (pas de mode poche), et le wifi est conseillé.</span>
+        <span style="font-size:13px;color:#94a3b8;line-height:1.4">Ou colle le lien d'une vidéo ou d'une playlist YouTube. Elle démarre avec la séance, se met en pause avec elle, et se met en pause pendant les annonces du coach. Le mode poche garde le son (écran noir) ; écran éteint, YouTube s'arrête. Le wifi est conseillé.</span>
         <input id="ytUrl" type="url" value="${String(c.url || '').replace(/"/g, '&quot;')}" placeholder="https://www.youtube.com/watch?v=…" class="pm-in" style="height:46px;font-size:14px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           <button type="button" onclick="ytSave(false)" style="min-height:48px;border-radius:14px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;font-weight:800">Sans vidéo</button>
@@ -20899,7 +20956,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
     function ytSave(on) {
       const u = (document.getElementById('ytUrl') || {}).value || '';
       if (on && !ytParse(u)) { showToast('Lien YouTube non reconnu'); return; }
-      appData.audioSettings.youtube = on ? { on: true, url: u.trim(), title: ytParse(u).list && !ytParse(u).vid ? 'playlist' : 'activée', sid: (getActiveSession() || {}).id || '' } : Object.assign({}, appData.audioSettings.youtube || {}, { on: false });
+      appData.audioSettings.youtube = on ? Object.assign({}, ytCfg(), { on: true, url: u.trim(), title: ytCfg().title || (ytParse(u).list && !ytParse(u).vid ? 'playlist' : 'activée'), sid: (getActiveSession() || {}).id || '' }) : Object.assign({}, appData.audioSettings.youtube || {}, { on: false });
       saveAppData(); const m = document.getElementById('ytModal'); if (m) m.remove(); setMainButton(); try { prepRender(); } catch (e) { } showToast(on ? '▶️ La vidéo démarrera avec la séance' : 'Vidéo désactivée');
     }
     function ytLoadApi() {
@@ -20912,19 +20969,66 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       });
       return yt.apiP;
     }
-    async function ytStart() {
+    // Vidéos à enchaîner : lien collé + vidéos ajoutées ou trouvées par mots-clés
+    function ytIds(c) { const a = [], p = c && c.url ? ytParse(c.url) : null; if (p && p.vid) a.push(p.vid); ((c && c.vids) || []).forEach(v => { if (v && v.id && !a.includes(v.id)) a.push(v.id); }); return a; }
+    function ytSet(ch) { appData.audioSettings.youtube = Object.assign({}, ytCfg(), ch, { sid: (getActiveSession() || {}).id || '' }); saveAppData(); try { mediaRender(); } catch (e) { } try { prepRender(); } catch (e) { } }
+    function ytRm(id) { const c = ytCfg(), p = c.url ? ytParse(c.url) : null; const ch = { vids: (c.vids || []).filter(v => v.id !== id) }; if (p && (p.vid === id || (!p.vid && id === 'list'))) ch.url = ''; if (!ch.vids.length && !ch.url) ch.on = false; ytSet(ch); }
+    function ytIdOk(id) { return new Promise(r => { const im = new Image(); let d = false; const f = v => { if (!d) { d = true; r(v); } }; im.onload = () => f(im.naturalWidth > 130); im.onerror = () => f(false); im.src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`; setTimeout(() => f(false), 7000); }); }
+    async function ytSearch() {
+      const i = document.getElementById('ytQ'), q = String((i && i.value) || '').trim().slice(0, 120);
+      if (!q) { showToast('Tape des mots-clés'); if (i) i.focus(); return; }
+      if (!getGeminiKey()) { showToast('Clé Gemini nécessaire (Voix & réglages)'); return; }
+      const c = ytCfg(), mx = +c.maxMin || 0; yt.searching = true; ytSet({ q });
+      const prompt = `Utilise la recherche Google pour trouver 10 vidéos YouTube différentes qui correspondent à : « ${q} ».${mx ? ` Chaque vidéo doit durer AU MAXIMUM ${mx} minutes.` : ''} Privilégie des vidéos populaires et de bonne qualité, lisibles dans un lecteur intégré (pas de clips musicaux officiels bloqués, pas de directs).
+Donne uniquement des vidéos qui existent vraiment, avec leur identifiant YouTube exact (les 11 caractères après « watch?v= »). N'invente jamais d'identifiant.
+Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre","min":durée en minutes}]`;
+      let arr = [];
+      try {
+        const txt = await geminiText([{ text: prompt }], { search: true, maxTokens: 3000 });
+        try { const a = txt.indexOf('['), b = txt.lastIndexOf(']'); arr = JSON.parse(txt.slice(a, b + 1)); } catch (e) { }
+        if (!Array.isArray(arr)) arr = [];
+        (txt.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/g) || []).forEach(m => { const id = m.slice(-11); if (!arr.some(x => x && x.id === id)) arr.push({ id }); });
+      } catch (e) { console.warn('yt search', e); }
+      arr = arr.filter(x => x && /^[\w-]{11}$/.test(String(x.id || ''))).filter(x => !mx || !(+x.min > mx + 1));
+      const ok = await Promise.all(arr.map(x => ytIdOk(x.id)));
+      const found = arr.filter((x, k) => ok[k]).slice(0, 8).map(x => ({ id: x.id, t: String(x.title || '').slice(0, 90), min: +x.min || 0, auto: true }));
+      yt.searching = false;
+      if (!found.length) { showToast('Aucune vidéo trouvée, essaie d\'autres mots-clés'); try { mediaRender(); } catch (e) { } return; }
+      const keep = (ytCfg().vids || []).filter(v => !v.auto);
+      ytSet({ on: true, q, title: q, vids: keep.concat(found) });
+      showToast(`▶️ ${found.length} vidéo${found.length > 1 ? 's' : ''} trouvée${found.length > 1 ? 's' : ''} : elles s'enchaîneront`);
+    }
+    function ytGo() { yt.startedOnce = true; ytStart(true); ytGoSync(); }
+    function ytGoSync() { const b = document.getElementById('ytGoBtn'); if (!b) return; const c = ytCfg(), sess = getActiveSession() || {}; const on = !!(c.on && c.start === 'btn' && sess.type === 'tapis' && !yt.active && timerState.sessionStarted && !timerState.finished && (ytIds(c).length || c.url)); b.style.display = on ? 'block' : 'none'; }
+    // Démarrage différé : après l'échauffement, ou au bouton
+    setInterval(() => { try {
+      ytGoSync();
+      const c = ytCfg(); if (!c.on || c.start !== 'warm' || yt.active || yt.startedOnce || !timerState.sessionStarted || timerState.finished || !timerState.isRunning) return;
+      const st = timerState.stages || [], cur = st[timerState.currentStageIndex];
+      if (!st.some(x => x.type === 'chauffe') || (cur && cur.type !== 'chauffe')) { yt.startedOnce = true; ytStart(true); }
+    } catch (e) { } }, 1000);
+    function ytCheckMax() {
+      try { const c = ytCfg(), mx = +c.maxMin || 0; if (!mx || !yt.player) return; const d = yt.player.getDuration(), vd = yt.player.getVideoData && yt.player.getVideoData(), id = vd && vd.video_id;
+        const auto = (c.vids || []).some(v => v.id === id && v.auto); if (auto && d > mx * 60 + 30) yt.player.nextVideo(); } catch (e) { }
+    }
+    async function ytStart(force) {
       const c = ytCfg(), sess = getActiveSession() || {};
       if (!c.on || sess.type !== 'tapis' || yt.active) return;
-      const p = ytParse(c.url); if (!p) return;
-      yt.active = true;
+      if (!force && (c.start === 'warm' || c.start === 'btn')) return;
+      const p = c.url ? ytParse(c.url) : null, ids = ytIds(c); if (!ids.length && !(p && p.list)) return;
+      yt.active = true; yt.errs = 0;
       try { if (spConnected() && (sp.playing || sp.pausedByUs)) { sp.ytPaused = true; sp.pausedByUs = false; spApi('PUT', '/me/player/pause' + (sp.device ? `?device_id=${sp.device}` : '')); sp.playing = false; } spBarRender(); } catch (e) { }
       document.getElementById('ytBox').classList.remove('hidden'); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 50);
       try { await ytLoadApi(); } catch (e) { showToast('Vidéo YouTube impossible à charger'); ytStop(); return; }
       if (!yt.active) return;
       const vars = { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 };
-      if (p.list) { vars.list = p.list; vars.listType = 'playlist'; }
-      yt.player = new YT.Player('ytPlayer', { width: '100%', height: '100%', videoId: p.vid || undefined, playerVars: vars,
-        events: { onReady: e => { yt.ready = true; try { e.target.setVolume(100); e.target.playVideo(); } catch (er) { } }, onError: () => showToast("Cette vidéo ne peut pas être lue ici (lecture intégrée refusée par YouTube)") } });
+      const useList = p && p.list && !(c.vids || []).length;
+      if (useList) { vars.list = p.list; vars.listType = 'playlist'; }
+      else if (ids.length > 1) vars.playlist = ids.slice(1).join(','); // enchaînement des vidéos
+      yt.player = new YT.Player('ytPlayer', { width: '100%', height: '100%', videoId: (useList ? p.vid : ids[0]) || undefined, playerVars: vars,
+        events: { onReady: e => { yt.ready = true; try { e.target.setVolume(100); e.target.playVideo(); } catch (er) { } },
+          onStateChange: e => { if (e.data === 1) ytCheckMax(); },
+          onError: () => { yt.errs = (yt.errs || 0) + 1; if (yt.errs < 6 && ids.length > 1) { try { yt.player.nextVideo(); } catch (er) { } } else showToast("Cette vidéo ne peut pas être lue ici (lecture intégrée refusée par YouTube)"); } } });
     }
     function ytStop() {
       const wasOn = yt.active;
@@ -20973,7 +21077,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const rStart = x => x.start === 'manual' ? 'au bouton 📖 pendant la séance' : 'dès le départ';
       if (spConnected() && c.pl && !c.off) L.push({ ic: '🎵', t: `Spotify « ${c.pl.name} »`, w: c.plStart === 'go' ? 'démarre avec la séance' : 'à lancer avec le bouton vert' });
       if (rc) L.push({ ic: '📖', t: 'Livre audio', w: `démarre ${rStart(rc)}${rc.fast ? '' : ', en pause pendant les efforts rapides'}` });
-      if (yc.on && sess.type === 'tapis') L.push({ ic: '▶️', t: `YouTube ${yc.title && yc.title !== 'activée' ? '(' + yc.title + ')' : ''}`, w: 'démarre avec la séance' });
+      if (yc.on && sess.type === 'tapis') L.push({ ic: '▶️', t: `YouTube ${yc.title && yc.title !== 'activée' ? '(' + yc.title + ')' : ''}`, w: yc.start === 'warm' ? 'après l\'échauffement' : yc.start === 'btn' ? 'au bouton' : 'démarre avec la séance' });
       if (ra.mode !== 'off') L.push({ ic: '📰', t: `News ${ra.mode === 'news' ? 'actualité' : 'thèmes'}`, w: `${ra.every ? `toutes les ${ra.every} min` : 'en continu'} · ${(() => { try { return guideKind(sess) === 'longue'; } catch (e) { return false; } })() ? 'toute la sortie longue' : radioWhenTxt(ra)}` });
       return L;
     }
@@ -21036,7 +21140,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
     }
     setInterval(() => { try { if (document.body.classList.contains('home') && homeSessSub === 'media') { const e = document.getElementById('homeMediaPane'); if (e) e.innerHTML = homeMediaPaneHtml(); } } catch (e) { } }, 2000);
     // Réglages médias & annonces : propres à la séance, ou par défaut pour toutes
-    const MEDIA_AS_KEYS = ['aiRate', 'voiceRate', 'introRecap', 'encouragements', 'fuelReminders', 'encFreq', 'encFocus', 'coachProfile', 'coachTip', 'hrEvery', 'drinkEvery', 'radio', 'paceChk', 'aiStyle', 'bilan', 'annLen'];
+    const MEDIA_AS_KEYS = ['newsRate', 'newsLen', 'newsDuck', 'aiRate', 'voiceRate', 'introRecap', 'encouragements', 'fuelReminders', 'encFreq', 'encFocus', 'coachProfile', 'coachTip', 'hrEvery', 'drinkEvery', 'radio', 'paceChk', 'aiStyle', 'bilan', 'annLen'];
     const MEDIA_SE_KEYS = ['kmAnnounce', 'announceVap', 'paceAdvice', 'navTurns', 'lapM'], MEDIA_SP_KEYS = ['off', 'pl', 'plStart'];
     function mediaSnapTake() {
       const pk = (o, K) => { const r = {}; K.forEach(k => { if (o && o[k] !== undefined) r[k] = JSON.parse(JSON.stringify(o[k])); }); return r; };
@@ -21107,7 +21211,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const on = mediaOn(k);
       if (k === 'sp') { if (!spConnected()) { closeMediaModal(); navGo('settings'); return; } const c = spCfg(); if (!on && !c.pl) { openSpPlaylists(true); return; } c.off = on; saveAppData(); }
       else if (k === 'rd') { const c = appData.audioSettings.readText; if (!on && !(c && (c.text || c.chunks))) { mediaTab = 'rd'; mediaRender(); const ta = document.getElementById('rdText'); if (ta) ta.focus(); showToast('Colle un texte pour activer le livre audio'); return; } if (c) { c.off = on; if (!on) c.sid = (getActiveSession() || {}).id || c.sid; } saveAppData(); try { updateReadBtn(); } catch (e) { } }
-      else if (k === 'yt') { const c = appData.audioSettings.youtube; if (!on && !(c && c.url)) { openYtModal(); return; } appData.audioSettings.youtube = Object.assign({}, c, { on: !on, sid: (getActiveSession() || {}).id || '' }); saveAppData(); }
+      else if (k === 'yt') { const c = appData.audioSettings.youtube; if (!on && !(c && (c.url || (c.vids || []).length))) { showToast('Cherche ou colle une vidéo ci-dessous'); return; } appData.audioSettings.youtube = Object.assign({}, c, { on: !on, sid: (getActiveSession() || {}).id || '' }); saveAppData(); }
       else { const c = radioCfg(); if (on) setRadio({ mode: 'off' }); else setRadio({ mode: c.lastMode || 'news' }); }
       mediaRender(); try { prepRender(); } catch (e) { }
     }
@@ -21134,8 +21238,19 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
         body = has ? `<div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:#0b1324;border:1px solid #1e293b"><span style="font-size:30px">📖</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${plEsc(String(rc.text || (rc.chunks || []).join(' ')).slice(0, 60))}…</b><span style="font-size:12px;color:#7dd3fc;font-weight:800">${readIsAi(rc) ? '🤖 Voix IA' : '📱 Voix du téléphone'} · ${rc.start === 'warm' ? '🔥 après échauff.' : rc.start === 'min' ? `⏱️ ${rc.min || 0}'` : '🏁 départ'}</span></span></div>${big('openReadModal()', '⚙️ Paramétrer', '#38bdf8', '#04121f')}`
           : big('openReadModal()', '📖 Ajouter un texte', '#38bdf8', '#04121f');
       } else if (mediaTab === 'yt') {
-        const P = yc.url ? ytParse(yc.url) : null, vid = P && P.vid;
-        body = `${yc.url ? `<div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid #1e293b;background:#000;aspect-ratio:16/9">${vid ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(vid)}/mqdefault.jpg" alt="" style="width:100%;height:100%;object-fit:cover;opacity:.85">` : '<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px">📃</span>'}<span style="position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:8px;background:rgba(0,0,0,.7);font-size:12px;font-weight:800">${vid ? '▶️ Vidéo' : '📃 Playlist'}</span></div>` : ''}
+        const P = yc.url ? ytParse(yc.url) : null, vid = P && P.vid, ids = ytIds(yc), info = id => (yc.vids || []).find(v => v.id === id) || {};
+        const ch = (on, js, t) => `<button type="button" onclick="${js}" style="min-height:42px;border-radius:12px;font-size:12.5px;font-weight:800;${on ? 'background:#ef4444;color:#fff;border:none' : 'background:#0f172a;color:#cbd5e1;border:1px solid #334155'}">${t}</button>`;
+        const lab2 = t => `<span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.6px;margin-top:4px">${t}</span>`;
+        const list = ids.map((id, k) => { const v = info(id); return `<div style="display:flex;align-items:center;gap:10px;padding:6px;border-radius:12px;background:#0b1324;border:1px solid #1e293b"><span style="font-size:12px;font-weight:900;color:#64748b;width:16px;text-align:center">${k + 1}</span><img src="https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg" alt="" style="width:88px;height:50px;border-radius:8px;object-fit:cover;flex:none"><span style="flex:1;min-width:0;font-size:12.5px;font-weight:700;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${plEsc(v.t || 'Vidéo ajoutée')}${v.min ? ` <span style="color:#94a3b8">· ${v.min} min</span>` : ''}</span><button type="button" onclick="ytRm('${id}')" aria-label="Retirer" style="width:36px;height:36px;border-radius:18px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;flex:none">✕</button></div>`; }).join('');
+        body = `${lab2('🔎 Recherche par mots-clés')}<div style="display:flex;gap:6px"><input id="ytQ" type="text" maxlength="120" placeholder="Ex. : documentaire espace, F1 résumé…" class="pm-in" style="flex:1;height:46px;font-size:14px" value="${plEsc(yc.q || '')}" onkeydown="if(event.key==='Enter')ytSearch()"><button type="button" onclick="ytSearch()" ${yt.searching ? 'disabled' : ''} style="width:56px;border-radius:12px;border:none;background:#ef4444;color:#fff;font-weight:900;font-size:18px">${yt.searching ? '⏳' : '🔎'}</button></div>
+          <span style="font-size:11.5px;color:#64748b">Le coach choisit les vidéos tout seul et les enchaîne.</span>
+          ${lab2('⏱️ Durée max par vidéo')}<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px">${[[0, 'Sans'], [10, '10\''], [20, '20\''], [30, '30\''], [45, '45\''], [60, '60\'']].map(([v, l]) => ch((+yc.maxMin || 0) === v, `ytSet({maxMin:${v}})`, l)).join('')}</div>
+          ${lab2('🏁 Démarrage de la vidéo')}<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px">${ch(!yc.start || yc.start === 'go', "ytSet({start:'go'})", '🏁 Au départ')}${ch(yc.start === 'warm', "ytSet({start:'warm'})", '🔥 Après échauff.')}${ch(yc.start === 'btn', "ytSet({start:'btn'})", '👆 Au bouton')}</div>
+          ${ids.length ? `${lab2(`▶️ À la suite (${ids.length})`)}${list}` : ''}
+          ${yc.url && !vid && P && P.list ? `<div style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#0b1324;border:1px solid #1e293b"><span style="font-size:26px">📃</span><span style="flex:1;font-size:13px;font-weight:800">Playlist YouTube${ids.length ? ' (ignorée : les vidéos ci-dessus passent avant)' : ''}</span><button type="button" onclick="ytRm('list')" aria-label="Retirer" style="width:36px;height:36px;border-radius:18px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900">✕</button></div>` : ''}
+          ${lab2('🔗 Ou ajoute tes vidéos')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${big('ytOpenSite()', '↗ YouTube', '#ef4444', '#fff')}${big('mediaYtPaste()', '📋 Coller un lien')}</div>
+          <span style="font-size:11.5px;color:#64748b">Chaque lien collé s'ajoute à la suite. Mode poche : le son continue (écran noir). Écran éteint : YouTube s'arrête.</span>`;
+        if (false) body = `${yc.url ? `<div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid #1e293b;background:#000;aspect-ratio:16/9">${vid ? `<img src="https://i.ytimg.com/vi/${encodeURIComponent(vid)}/mqdefault.jpg" alt="" style="width:100%;height:100%;object-fit:cover;opacity:.85">` : '<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px">📃</span>'}<span style="position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:8px;background:rgba(0,0,0,.7);font-size:12px;font-weight:800">${vid ? '▶️ Vidéo' : '📃 Playlist'}</span></div>` : ''}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${big('ytOpenSite()', '↗ YouTube', '#ef4444', '#fff')}${big('mediaYtPaste()', '📋 Coller le lien')}</div>`;
       } else if (mediaTab === 'ann') {
         body = '<div id="scriptOpts"></div>';
@@ -21154,9 +21269,11 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
     async function mediaYtPaste() {
       let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { openYtModal(); return; }
       t = String(t || '').trim(); const mm = t.match(/https?:\/\/\S+/); if (mm) t = mm[0];
-      if (!ytParse(t)) { showToast('Pas de lien YouTube copié'); return; }
-      appData.audioSettings.youtube = { on: true, url: t, title: ytParse(t).list && !ytParse(t).vid ? 'playlist' : 'activée', sid: (getActiveSession() || {}).id || '' };
-      saveAppData(); mediaRender(); try { prepRender(); } catch (e) { } showToast('▶️ Vidéo ajoutée');
+      const P = ytParse(t); if (!P) { showToast('Pas de lien YouTube copié'); return; }
+      const c = ytCfg();
+      if (!P.vid) { ytSet({ on: true, url: t, title: c.title || 'playlist' }); showToast('📃 Playlist ajoutée'); return; }
+      if (ytIds(c).includes(P.vid)) { showToast('Déjà dans la liste'); return; }
+      ytSet({ on: true, title: c.title || 'activée', vids: (c.vids || []).concat([{ id: P.vid, t: '', auto: false }]) }); showToast('▶️ Vidéo ajoutée à la suite');
     }
     function cancelBeforeStart() {
       try { moveStop(); } catch (e) { }
