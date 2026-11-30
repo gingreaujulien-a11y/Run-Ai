@@ -122,6 +122,8 @@
     .sp-b:active { transform: scale(.92); }
     body.pocket #spBar { display: none !important; }
     body.yt-play #circleZone, body.yt-play #stageInfoLine { display: none !important; }
+    body.yt-play #ytBox { margin-bottom: auto !important; }
+    body.yt-play #mainArea { justify-content: flex-start !important; }
     #arCmp.ar-full { position: fixed; inset: 0; z-index: 98; background: #050a16; padding: 8px; }
     #arCmp.ar-full #arCmpMap { height: calc(100vh - 70px) !important; }
     .map-fs { position: absolute; top: 8px; right: 8px; z-index: 800; width: 44px; height: 44px; border-radius: 22px; border: 1px solid #334155; background: rgba(2,6,23,.88); color: #fff; font-size: 20px; font-weight: 900; }
@@ -6463,7 +6465,7 @@ Réponds uniquement en JSON : {"minutes":27.5,"explication":"2 phrases courtes e
       sumEl.textContent = [summaryText(sum), vmaR ? `🧪 VMA mesurée : ${formatSpeed(vmaR).replace('.', ',')} km/h` : ''].filter(Boolean).join(' • ');
       sumEl.classList.toggle('hidden', !sumEl.textContent);
       let recap = '';
-      if (timerState.finished) { try { const ds = new Date(); recap = recapHtml({ track: timerState.runTrack, seg: timerState.runSeg, pente: sess.type === 'tapis' ? (parseFloat(sess.pente) || 0) : 0, kind: sessionKind(sess), week: sess.free ? '' : sess.semaine, title: sess.free ? 'Séance libre' : capFirst(stripWarmCool(describeSessionHuman(Object.assign({}, sess, { chauffe: 0, recup: 0 })))), dateTxt: capFirst(ds.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })), km: parseFloat(sum.distKm) || 0, plannedMin: sess.free ? 0 : totalMin, plannedKm: sess.free ? 0 : computeSessionDistanceKm(sess) }); } catch (e) { console.warn('recap', e); } }
+      if (timerState.finished) { try { const ds = new Date(); recap = recapHtml({ track: timerState.runTrack, seg: timerState.runSeg, pente: sess.type === 'tapis' ? (parseFloat(sess.pente) || 0) : 0, kind: sessionKind(sess), week: sess.free ? '' : sess.semaine, title: sess.free ? 'Séance libre' : capFirst(stripWarmCool(describeSessionHuman(Object.assign({}, sess, { chauffe: 0, recup: 0 })))), dateTxt: capFirst(ds.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })), km: parseFloat(sum.distKm) || 0, plannedMin: sess.free ? 0 : totalMin, plannedKm: sess.free ? 0 : computeSessionDistanceKm(sess), hrLim: (() => { try { const g = sessHrGoal(sess); return g ? (g.max || g.hi || 0) : 0; } catch (e) { return 0; } })() }); } catch (e) { console.warn('recap', e); } }
       if (timerState.finished) { try { const sm = timerState.runSummary || runSummary(); const r2 = histRecapHtml({ id: 'live', rawIdx: -1, live: true, track: timerState.runTrack, seg: timerState.runSeg, km: parseFloat(sm.distKm) || kmDistanceNow() || 0, pente: sess.pente, linked: sess.free ? null : sess, hh: { type: sess.type, plannedMin: sess.free ? 0 : totalMin, durationMin: valActualMinutes() } }, sessionKind(sess), null); if (r2) { document.getElementById('valRunData').innerHTML = r2; recap = null; } } catch (e) { console.warn('recap live', e); } }
       if (recap !== null) document.getElementById('valRunData').innerHTML = recap + (timerState.finished ? runDataBlockHtml(timerState.runTrack, timerState.runSeg, { pente: getActiveSession().type === 'tapis' ? (parseFloat(getActiveSession().pente) || 0) : 0 }) : '');
       document.getElementById('valNoteInput').value = timerState.finished && runData.voiceFeel ? runData.voiceFeel : '';
@@ -16044,10 +16046,12 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
       const vOf = g => P.hasEle ? g.vap : g.kmh; // tapis : la cible est la vitesse du tapis
       const status = g => { const d = vOf(g) - g.target; return d < -0.5 ? 'low' : d > 0.6 ? 'high' : 'ok'; };
       const ST = { ok: '#34d399', low: '#fb923c', high: '#fbbf24' };
-      const nOk = reps.filter(g => status(g) === 'ok').length;
+      // Plus vite que prévu = réussi, sauf si le cardio a dépassé la limite (sans cardio : réussi)
+      const hrLim = +o.hrLim || 0, okR = g => status(g) === 'ok' || (status(g) === 'high' && !(hrLim && g.hr && g.hr > hrLim));
+      const nOk = reps.filter(okR).length;
       const score = reps.length ? Math.round(nOk / reps.length * 100) : null;
       const verdict = score == null ? null : score >= 80 ? ['Séance réussie', '#34d399', '52,211,153'] : score >= 50 ? ['Séance en partie réussie', '#fbbf24', '251,191,36'] : ['Séance difficile', '#fb923c', '251,146,60'];
-      const repTxt = reps.length ? `${nOk} répétition${nOk > 1 ? 's' : ''} sur ${reps.length} dans la cible` : '';
+      const repTxt = reps.length ? `${nOk} répétition${nOk > 1 ? 's' : ''} réussie${nOk > 1 ? 's' : ''} sur ${reps.length}` : '';
       // Zones cardio
       const fc = P.fc, hrRows = R.filter(r => r.hr);
       let zones = null;
@@ -16163,7 +16167,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
           <div style="max-height:320px;overflow-y:auto">${rowsC.map(r => `<div style="display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:6px;padding:8px 12px;border-top:1px solid #1e293b;font-size:13px;${r.warn ? 'background:rgba(251,146,60,.07)' : ''}"><span style="font-weight:700">${plEsc(r.l)}${r.sub ? `<span style="display:block;font-size:10px;font-weight:700;color:#fb923c">${r.sub}</span>` : ''}</span><span style="text-align:right;color:#94a3b8">${r.p}</span><span style="text-align:right;font-weight:800;color:${r.c}">${r.v}</span><span style="text-align:right;color:#fda4af">${r.hr || '–'}</span></div>`).join('')}</div></div>` : '';
       const ring = score != null ? `<svg width="96" height="96" viewBox="0 0 104 104" role="img" aria-label="Réussite ${score} %"><circle cx="52" cy="52" r="44" fill="none" stroke="#1e293b" stroke-width="10"/><circle cx="52" cy="52" r="44" fill="none" stroke="${verdict[1]}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(276.5 * score / 100).toFixed(0)} 277" transform="rotate(-90 52 52)"/><text x="52" y="56" text-anchor="middle" font-size="24" font-weight="800" fill="#f1f5f9">${score}%</text><text x="52" y="72" text-anchor="middle" font-size="9" font-weight="700" fill="#94a3b8">RÉUSSITE</text></svg>` : '';
       const mini = (v, l, hl, col) => `<div style="display:flex;flex-direction:column;align-items:center;padding:9px 4px;border-radius:12px;${hl ? 'background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.5)' : 'background:#0f172a;border:1px solid #1e293b'}"><span style="font-size:16px;font-weight:800;color:${col || '#f1f5f9'}">${v}</span><span style="font-size:10px;color:${hl ? '#c4b5fd' : '#94a3b8'}">${l}</span></div>`;
-      const retenir = reps.length ? (() => { const bad = reps.map((g, i) => [g, i]).filter(([g]) => status(g) !== 'ok');
+      const retenir = reps.length ? (() => { const bad = reps.map((g, i) => [g, i]).filter(([g]) => !okR(g));
           if (!bad.length) return `Toutes les répétitions sont dans la cible. ${W.hr ? `Cardio moyen ${W.hr}.` : ''}`;
           const [g, i] = bad[0], d = vOf(g) - g.target;
           return `${repTxt}. R${i + 1} ${d < 0 ? 'en dessous' : 'au-dessus'} de la cible (${f1(vOf(g))} pour ${f1(g.target)})${P.hasEle && g.g >= 2 ? `, dans une montée de ${Math.round(g.g)} % : la prochaine fois, vise ${f1(speedOnGrade(g.target, g.g))} km/h réels, c'est l'équivalent de ${f1(g.target)} sur le plat` : ''}.`; })() : '';
@@ -16219,9 +16223,9 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         const vOf = g => P.hasEle ? g.vap : g.kmh;
         const lkC = (item.linked && item.linked.cardio) || null;
         const repHrMax = (lkC && lkC.max ? lkC.max : lkC && lkC.moy ? lkC.moy[1] : pctToBpm(fastHrRange(guideKind(item.linked || { kind: hh.kind || 'fractionne' }), { type: hh.type })[1])) - hrOff(hh);
-        const okRep = g => { const d = vOf(g) - g.target; return d >= -0.5 && (d <= 0.6 || (repHrMax && g.hr && g.hr <= repHrMax) || (!g.hr && d <= 1.5)); };
+        const okRep = g => { const d = vOf(g) - g.target; return d >= -0.5 && (d <= 0.6 || (repHrMax && g.hr && g.hr <= repHrMax) || !g.hr); };
         const planN = plan0.n && plan0.n >= 2 ? plan0.n : 0;
-        let score = reps.length ? Math.round(reps.filter(okRep).length / (planN || reps.length) * 100) : null;
+        let score = reps.length ? Math.min(100, Math.round(reps.filter(okRep).length / Math.max(planN, reps.length) * 100)) : null;
         const recupK = guideKind(item.linked || { kind: hh.kind || '' }) === 'recup' || hh.kind === 'recup';
         const col = score == null ? '' : score >= 80 ? '#34d399' : score >= 50 ? '#fbbf24' : '#fb923c';
         const ring = score != null ? `<svg width="84" height="84" viewBox="0 0 104 104" role="img" aria-label="Réussite ${score} %" style="flex-shrink:0"><circle cx="52" cy="52" r="44" fill="none" stroke="#1e293b" stroke-width="10"/><circle cx="52" cy="52" r="44" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(276.5 * score / 100).toFixed(0)} 277" transform="rotate(-90 52 52)"/><text x="52" y="56" text-anchor="middle" font-size="${score >= 100 ? 18 : 21}" font-weight="800" fill="#f1f5f9">${score}%</text><text x="52" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#94a3b8">RÉUSSITE</text></svg>` : '';
@@ -21056,7 +21060,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       if (!c.on || sess.type !== 'tapis' || yt.active) return;
       if (!force && (c.start === 'warm' || c.start === 'btn')) return;
       const p = c.url ? ytParse(c.url) : null, ids = ytIds(c); if (!ids.length && !(p && p.list)) return;
-      yt.active = true; yt.errs = 0; yt.playSec = 0; yt.lastT = 0;
+      yt.active = true; yt.errs = 0; yt.playSec = 0; yt.lastT = 0; document.body.classList.add('yt-play'); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 50);
       try { if (spConnected() && (sp.playing || sp.pausedByUs)) { sp.ytPaused = true; sp.pausedByUs = false; spApi('PUT', '/me/player/pause' + (sp.device ? `?device_id=${sp.device}` : '')); sp.playing = false; } spBarRender(); } catch (e) { }
       document.getElementById('ytBox').classList.remove('hidden'); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 50);
       try { await ytLoadApi(); } catch (e) { showToast('Vidéo YouTube impossible à charger'); ytStop(); return; }
@@ -21098,7 +21102,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       if (!yt.player || !yt.ready) return;
       try {
         const st = yt.player.getPlayerState(), talk = isSpeaking();
-        const pl = yt.active && (st === 1 || (yt.autoPaused && timerState.isRunning)); if (document.body.classList.contains('yt-play') !== pl) { document.body.classList.toggle('yt-play', pl); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
+        const pl = !!yt.active; void st; if (document.body.classList.contains('yt-play') !== pl) { document.body.classList.toggle('yt-play', pl); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
         if (st === 1) { const n = Date.now(); if (yt.lastT) yt.playSec = (yt.playSec || 0) + Math.min(1, (n - yt.lastT) / 1000); yt.lastT = n;
           const mx = +ytCfg().maxMin || 0; if (mx && yt.playSec > mx * 60) { showToast(`▶️ Fin de la vidéo : ${mx} min atteintes`); ytStop(); return; } } else yt.lastT = 0;
         if (yt.vol !== 100) { yt.player.setVolume(100); yt.vol = 100; }
