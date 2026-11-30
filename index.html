@@ -121,6 +121,7 @@
     .sp-b { width: 100%; height: 54px; border-radius: 12px; border: 1px solid rgba(30,215,96,.45); background: rgba(2,6,23,.6); color: #fff; font-size: 20px; font-weight: 900; flex-shrink: 0; }
     .sp-b:active { transform: scale(.92); }
     body.pocket #spBar { display: none !important; }
+    body.yt-play #circleZone, body.yt-play #stageInfoLine { display: none !important; }
     #arCmp.ar-full { position: fixed; inset: 0; z-index: 98; background: #050a16; padding: 8px; }
     #arCmp.ar-full #arCmpMap { height: calc(100vh - 70px) !important; }
     .map-fs { position: absolute; top: 8px; right: 8px; z-index: 800; width: 44px; height: 44px; border-radius: 22px; border: 1px solid #334155; background: rgba(2,6,23,.88); color: #fff; font-size: 20px; font-weight: 900; }
@@ -569,6 +570,7 @@
     <button type="button" id="ytGoBtn" onclick="ytGo()" style="display:none;width:100%;max-width:20rem;min-height:48px;margin-bottom:8px;border-radius:14px;border:none;background:#ef4444;color:#fff;font-weight:900;font-size:15px">▶️ Lancer la vidéo</button>
     <button type="button" id="readGoBtn" onclick="readManualGo()" style="display:none;width:100%;max-width:20rem;min-height:48px;margin-bottom:8px;border-radius:14px;border:none;background:#38bdf8;color:#04121f;font-weight:900;font-size:15px">📖 Lancer le livre audio</button>
     <div id="hrZoneBar" class="w-full max-w-xs mb-2 hidden" onpointerup="hrBarToggle(event)" style="cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;padding:4px 0"></div>
+    <div id="liveActRow" class="w-full max-w-xs" style="display:none;gap:8px;margin:0 0 8px"></div>
     <div id="liveCtl" class="w-full max-w-xs" style="display:none;flex-direction:column;gap:8px;margin:2px 0 8px">
       <div id="lcSpd" class="lc-row"><button type="button" class="lc-b" onclick="adjustFreeSpeed(-0.5)" aria-label="Vitesse moins">−</button><span id="lcSpdL" class="lc-l"></span><button type="button" class="lc-b" onclick="adjustFreeSpeed(0.5)" aria-label="Vitesse plus">+</button></div>
       <div id="freePenteRow" class="lc-row" style="display:none">
@@ -2578,9 +2580,9 @@
       updateLiveMetrics();
       const fsc = document.getElementById('freeSpeedCtl');
       const tapRun = sess.type === 'tapis' && timerState.sessionStarted && !timerState.finished;
-      if (fsc) fsc.classList.toggle('hidden', !(tapRun && (sess.free || (curStage && (curStage.type === 'chauffe' || curStage.type === 'recup')))));
+      if (fsc) fsc.classList.toggle('hidden', lcHide || !(tapRun && (sess.free || (curStage && (curStage.type === 'chauffe' || curStage.type === 'recup')))));
       { const lc = document.getElementById('liveCtl'), live = !!(timerState.sessionStarted && !timerState.finished && curStage);
-        const spOn = tapRun, tOn = live && !sess.free && !curStage.isFree, on = spOn || tOn, nav = document.getElementById('circleNav'), navOn = live && !sess.free;
+        const spOn = tapRun, tOn = live && !sess.free && !curStage.isFree, on = (spOn || tOn) && !lcHide, lcAv = (window.__lcAvail = !!(spOn || tOn)), nav = document.getElementById('circleNav'), navOn = live && !sess.free;
         if (lc) { const was = lc.style.display !== 'none'; lc.style.display = on ? 'flex' : 'none';
           const a = document.getElementById('lcSpd'), b = document.getElementById('lcTime'); if (a) a.style.display = spOn ? 'flex' : 'none'; if (b) b.style.display = tOn ? 'flex' : 'none';
                     if (tOn) { const l = document.getElementById('lcTimeL'), w = isRecoveryStage(curStage) ? 'récup' : curStage.intensity === 'fast' ? 'rapide' : curStage.type === 'chauffe' ? 'échauffement' : curStage.type === 'recup' ? 'retour au calme' : 'segment';
@@ -2589,7 +2591,7 @@
         if (nav) { const was = nav.style.display !== 'none'; nav.style.display = navOn ? 'flex' : 'none'; nav.classList.toggle('hidden', !navOn); if (was !== navOn) setTimeout(() => fitCircle(true), 0); } }
       { const pr = document.getElementById('freePenteRow'), wOn = !sess.free && sess.type === 'tapis' && timerState.sessionStarted && !timerState.finished && !!curStage && !curStage.isFree;
         const pOn = (sess.free && sess.type === 'tapis') || wOn;
-        if (pr) { const was = pr.style.display !== 'none'; pr.classList.toggle('hidden', !pOn); pr.style.display = pOn ? 'flex' : 'none'; if (was !== pOn) setTimeout(() => fitCircle(true), 0); }
+        if (pr) { const was = pr.style.display !== 'none'; pr.classList.toggle('hidden', !pOn); if (lcHide) { } pr.style.display = pOn ? 'flex' : 'none'; if (was !== pOn) setTimeout(() => fitCircle(true), 0); }
         if (wOn) { const pl = document.getElementById('freePenteLbl'); if (pl) pl.innerHTML = `<b>${String(stagePente(curStage, sess)).replace('.', ',')} %</b>`; } }
       { const was = document.body.classList.contains('free-ctl'), now2 = !!(fsc && !fsc.classList.contains('hidden'));
         document.body.classList.toggle('free-ctl', now2); if (was !== now2) setTimeout(() => fitCircle(true), 30); }
@@ -3419,12 +3421,13 @@
           cur.push(p);
         });
         if (cur.length) groups.push(cur);
-        urls = groups.map(g => {
+        urls = groups.map((g, gi) => {
           const len = g.reduce((s, p, i) => s + p.length + (i ? gap : 0), 0);
           const all = new Int16Array(len);
           let o = 0;
           g.forEach((p, i) => { if (i) o += gap; all.set(p, o); o += p.length; });
-          return URL.createObjectURL(buildWavBlob(withLeadIn(amplifyPcm(all, aiGain()), sr), sr));
+          const amp = amplifyPcm(all, aiGain());
+          return URL.createObjectURL(buildWavBlob(gi ? amp : withLeadIn(amp, sr), sr));
         });
         aiMergedUrls.set(cacheKey, urls);
       }
@@ -4941,6 +4944,15 @@
         if (hrs.length < 3) return;
         const avg = Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length), mx = Math.max(...hrs), g = sessHrGoal(getActiveSession() || {}), en = appData.audioSettings.voiceLang === 'en';
         let t;
+        if (hrShort()) {
+          const hiD = g ? (g.kind === 'max' ? mx - g.max : avg - g.hi) : 0, mxD = g && g.kind !== 'max' ? mx - (g.max || g.hi + 5) : 0, lowD = g && g.kind !== 'max' ? g.lo - avg : 0;
+          t = !g ? (en ? `Average heart rate ${avg}.` : `Cardio moyen ${avg}.`)
+            : hiD > 2 ? (en ? `Heart rate too high by ${hiD} beats.` : `Cardio trop haut de ${hiD} pulsations.`)
+            : mxD > 0 ? (en ? `Good average, peak too high by ${mxD} beats.` : `Moyenne bonne, pic trop haut de ${mxD} pulsations.`)
+            : lowD > 3 ? (en ? `Heart rate ${lowD} beats under target, you can push.` : `Cardio ${lowD} pulsations sous la cible, tu peux pousser.`)
+            : (en ? 'Heart rate under control.' : 'Cardio maîtrisé.');
+          sayWhenFree(t, 10); return;
+        }
         if (!g) t = en ? `Heart rate on this rep: average ${avg}, max ${mx}.` : `Cardio de la répétition : moyenne ${avg}, max ${mx}.`;
         else if (g.kind === 'max') {
           const lo = Math.round(g.max * 0.93), v = mx > g.max + 2 ? (en ? 'above the target' : 'au-dessus de la cible') : mx < lo ? (en ? 'below the target' : 'en dessous de la cible') : (en ? 'on target' : 'dans la cible');
@@ -4953,6 +4965,7 @@
         sayWhenFree(t, 10);
       } catch (e) { }
     }
+    function hrShort() { return appData.audioSettings.hrRepStyle === 'short'; }
     function sayWhenFree(t, tries) { setTimeout(() => { if (!timerState.isRunning || timerState.finished) return; if (isSpeaking() && tries > 0) { sayWhenFree(t, tries - 1); return; } speakOpt(t); }, 1500); }
 
     function tickTimerClock() {
@@ -12019,6 +12032,7 @@ Règles : "vitesse_kmh" = vitesse moyenne réaliste sur tout le parcours pour un
       const gT = jog ? (shortR ? 15 : 20) : (shortR ? 20 : 25), oT = jog ? (shortR ? 8 : 12) : (shortR ? 12 : 15);
       const good = P.end <= pctToBpm(0.75) || (drop != null && drop >= gT), ok = drop != null && drop >= oT;
       const verdict = good ? (en ? 'good recovery' : 'bonne récupération') : ok ? (en ? 'correct recovery' : 'récupération correcte') : (en ? 'recovery a bit short, keep this one under control' : 'récupération un peu juste, garde cette répétition sous contrôle');
+      if (hrShort()) { speakOpt(good ? (en ? 'Good recovery.' : 'Bonne récup.') : ok ? (en ? 'Recovery OK.' : 'Récup correcte.') : (en ? 'Recovery a bit short, stay in control.' : 'Récup un peu juste, reste sous contrôle.')); return; }
       speakOpt(drop != null ? (en ? `Heart rate down ${drop} beats during the recovery: ${verdict}.` : `Cardio descendu de ${drop} battements pendant la récup : ${verdict}.`) : (en ? `Recovery: ${verdict}.` : `Récup : ${verdict}.`));
     }
     // ---------- Une répétition de plus ?
@@ -12186,15 +12200,16 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       const cur = timerState.stages[timerState.currentStageIndex], T = cur ? hrTargetFor(cur) : null, avgM = hrBarMode === 'avg', ha = avgM ? hrSegAvg(20, 20) : null;
       const val = avgM && ha ? ha : hr, vc = avgM && ha ? (RC_HR_Z[Math.max(0, Math.min(4, zoneNum(ha) - 1))] || RC_HR_Z[z])[1] : c;
       let side = '';
-      const FS = T && avgM ? '2.7rem' : T ? '3.4rem' : '4rem';
+      const FS = T && avgM ? '2.5rem' : T ? '3.2rem' : '4rem';
       if (T) {
         const box = (txt, col, lab) => `<div style="display:flex;flex-direction:column;align-items:center;line-height:.95;min-width:0"><span style="font-size:${FS};font-weight:900;color:${col};letter-spacing:-.03em;white-space:nowrap">${txt}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px;white-space:nowrap">${lab}</span></div>`;
-        if (avgM) { const s = val > T.hi ? '>' : val < T.lo ? '<' : '', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
-          side = box(`${s ? `<span style="font-size:.6em">${s}</span>` : ''}${T.lo}-${T.hi}`, col, 'moy cible'); }
-        else { const mx = T.max || T.hi, s = val > mx ? '>' : '<', col = val > mx ? '#f87171' : '#34d399';
-          side = box(`<span style="font-size:.6em">${s}</span>${mx}`, col, 'max cible'); }
+        const mid = (sym, col) => `<span style="font-size:calc(${FS} * 1.05);font-weight:900;color:${col};line-height:.95;flex:none">${sym}</span>`;
+        if (avgM) { const s = val > T.hi ? '>' : val < T.lo ? '<' : '✓', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
+          side = mid(s, col) + box(`${T.lo}-${T.hi}`, col, 'moy cible'); }
+        else { const mx = T.max || T.hi, s = val > mx ? '>' : val === mx ? '=' : '<', col = val > mx ? '#f87171' : '#34d399';
+          side = mid(s, col) + box(`${mx}`, col, 'max cible'); }
       }
-      const html = `<div style="display:flex;align-items:flex-start;justify-content:space-around;gap:10px"><div style="display:flex;flex-direction:column;align-items:center;line-height:.95"><span style="font-size:${FS};font-weight:900;color:${vc};letter-spacing:-.03em">${val}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px">${avgM ? (ha ? 'moy segment' : 'moy dans 20 s') : 'FC instant.'}</span></div>${side}</div>
+      const html = `<div style="display:flex;align-items:flex-start;justify-content:space-around;gap:6px"><div style="display:flex;flex-direction:column;align-items:center;line-height:.95"><span style="font-size:${FS};font-weight:900;color:${vc};letter-spacing:-.03em">${val}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px">${avgM ? (ha ? 'moy segment' : 'moy dans 20 s') : 'FC instant.'}</span></div>${side}</div>
         <div style="position:relative;height:26px;margin-top:6px;border-radius:13px;background:${c};display:flex;align-items:center;justify-content:center">
           <span style="font-size:15px;font-weight:900;color:#04121f">Z${z + 1}</span>
           <div style="position:absolute;top:-4px;left:calc(${(pos * 100).toFixed(1)}% - 3px);width:6px;height:34px;border-radius:3px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.8)"></div></div>`;
@@ -17115,7 +17130,9 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
       const near = RT.reduce((b, r) => Math.abs(r[2] - ar) < Math.abs(b[2] - ar) ? r : b, RT[1]);
       const rate = `${annLab('🎙️ Vitesse de parole du coach')}<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:4px">${RT.map(r => annSeg(near === r, r[1], `appData.audioSettings.aiRate=${r[2]};appData.audioSettings.voiceRate=${r[3]}`)).join('')}</div>
         <span class="text-[11.5px] text-slate-500 block mt-1">S'applique à toutes les annonces (voix IA et voix du téléphone), sans re-télécharger les voix.</span>`;
-      return `${rate}${annLab('🗣️ Longueur des annonces')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">${annSeg(sh, '⚡ Courtes', "appData.audioSettings.annLen='short'")}${annSeg(!sh, '📖 Détaillées', "appData.audioSettings.annLen='long'")}</div>
+      const hrS = hrShort(), hrOpt = `${annLab('❤️ Cardio en fin de segment (rapide et récup)')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">${annSeg(!hrS, '📋 Détaillé', "appData.audioSettings.hrRepStyle='detail'")}${annSeg(hrS, '⚡ Résumé', "appData.audioSettings.hrRepStyle='short'")}</div>
+        <span class="text-[11.5px] text-slate-400 block mt-1.5" style="font-style:italic">Ex. : « ${hrS ? 'Cardio trop haut de 4 pulsations.' : 'Moyenne 171, au-dessus de la cible. Max 178, au-dessus de 175.'} »</span>`;
+      return `${rate}${hrOpt}${annLab('🗣️ Longueur des annonces')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">${annSeg(sh, '⚡ Courtes', "appData.audioSettings.annLen='short'")}${annSeg(!sh, '📖 Détaillées', "appData.audioSettings.annLen='long'")}</div>
         <span class="text-[11.5px] text-slate-400 block mt-1.5" style="font-style:italic">Ex. : « ${plEsc(ex)} »</span>`;
     }
     function bilanOptsHtml() {
@@ -20211,14 +20228,15 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       if (ctx.state !== 'running') return false;
       clearTimeout(audioSuspendTimer);
       let v0 = sp.vol != null ? +sp.vol : null;
-      try { const j = await spApi('GET', '/me/player'); if (j && j.device && j.device.volume_percent != null) v0 = +j.device.volume_percent; if (j && !j.is_playing) return false; } catch (e) { }
-      if (v0 == null) v0 = 70;
+      try { const j = await spApi('GET', '/me/player'); if (!j || !j.is_playing || !j.device || j.device.supports_volume === false || j.device.volume_percent == null) return false; v0 = +j.device.volume_percent; } catch (e) { return false; }
       const low = Math.max(4, Math.round(v0 * (+appData.audioSettings.newsDuck || 0.3)));
       const f = new Float32Array(cl.pcm.length); for (let i = 0; i < f.length; i++) f[i] = cl.pcm[i] / 32768;
       const st = timeStretch(f, cl.sr, newsRate());
       const pad = Math.round(cl.sr * 0.3), buf = ctx.createBuffer(1, st.length + pad, cl.sr); buf.getChannelData(0).set(st, pad);
       sp.fadeBack = v0; sp.fadeLow = low;
-      await spFade(v0, low, 1400);
+      if (!(await spFade(v0, low, 1400))) { sp.fadeBack = null; try { spApi('PUT', `/me/player/volume?volume_percent=${v0}`); } catch (e) { } return false; }
+      // vérifie que Spotify a vraiment baissé (certains téléphones ignorent la commande)
+      try { await sleep(300); const j2 = await spApi('GET', '/me/player'); if (j2 && j2.device && j2.device.volume_percent != null && +j2.device.volume_percent > low + 8) { sp.fadeBack = null; spApi('PUT', `/me/player/volume?volume_percent=${v0}`); return false; } } catch (e) { }
       if (!radio.playing) { spFade(low, v0, 1200); sp.fadeBack = null; return true; }
       const g = ctx.createGain(); g.gain.value = Math.min(2.5, aiGain());
       const src = ctx.createBufferSource(); src.buffer = buf; src.connect(g); g.connect(ctx.destination);
@@ -20244,7 +20262,25 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const t = radioSpoken(radio.items[radio.idx++]); radio.lastAt = (timerState.totalSessionMs || 0) - (timerState.totalRemainingMs || 0); radio.said++; radio.playing = true; radio.endAt = 0;
       radioPlay(t); if (radio.items.length - radio.idx < 2) radioPrepare(); else radioPrefetch(); newsCtlSync();
     }
+    let lcHide = false; try { lcHide = localStorage.getItem('tapis_lchide') === '1'; } catch (e) { }
+    function lcToggle() { lcHide = !lcHide; try { localStorage.setItem('tapis_lchide', lcHide ? '1' : '0'); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); try { updateUIHeaderAndCircle(); } catch (e) { } newsCtlSync(); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
+    // Icônes pendant la séance (même ligne) : réglages du segment, news, livre audio, vidéo
     function newsCtlSync() {
+      const row = document.getElementById('liveActRow'); if (!row) return;
+      const c = radioCfg(), live = timerState.sessionStarted && !timerState.finished, nOn = live && c.mode !== 'off' && (c.mode !== 'topic' || c.topic);
+      const playing = nOn && radio.playing, manual = nOn && c.every < 0 && !playing && !radio.sessOff;
+      const B = (js, ic, lab, bg, fg, bd) => `<button type="button" onclick="${js}" aria-label="${lab}" title="${lab}" style="flex:1;min-height:48px;border-radius:14px;font-size:24px;line-height:1;${bg ? `background:${bg};color:${fg};border:none` : `background:#0f172a;color:#e2e8f0;border:1px solid ${bd || '#334155'}`}">${ic}</button>`;
+      const lcAvail = live && !!window.__lcAvail;
+      const items = [];
+      if (lcAvail) items.push(B('lcToggle()', '🎚️', lcHide ? 'Afficher les réglages du segment' : 'Masquer les réglages du segment', lcHide ? '' : '#334155', '#fff', '#475569'));
+      if (playing) { items.push(B('newsStop(false)', '⏹', 'Arrêter la news', '#a78bfa', '#160b2e')); items.push(B('newsStop(true)', '🔕', 'Plus de news pour cette séance', '', '', '#a78bfa')); }
+      else if (manual) items.push(B('newsGo()', '📰', 'Lancer une news', '#a78bfa', '#160b2e'));
+      if (live && window.__readGoOn) items.push(B('readManualGo()', '📖', 'Lancer le livre audio', '#38bdf8', '#04121f'));
+      if (live && window.__ytGoOn) items.push(B('ytGo()', '▶️', 'Lancer la vidéo', '#ef4444', '#fff'));
+      const html = items.length > (lcAvail ? 0 : 0) ? items.join('') : '';
+      if (row.dataset.h !== html) { row.dataset.h = html; row.innerHTML = html; row.style.display = html ? 'flex' : 'none'; setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
+    }
+    function newsCtlSyncOld() {
       let b = document.getElementById('newsCtl'); const hz = document.getElementById('hrZoneBar'); if (!hz) return;
       if (!b) { b = document.createElement('div'); b.id = 'newsCtl'; b.className = 'w-full max-w-xs'; b.style.cssText = 'display:none;gap:6px;margin-top:8px'; hz.parentElement.insertBefore(b, hz.nextSibling); }
       const c = radioCfg(), live = timerState.sessionStarted && !timerState.finished && c.mode !== 'off' && (c.mode !== 'topic' || c.topic);
@@ -20490,7 +20526,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
     setInterval(() => { try { readViewUpdate(); } catch (e) { } }, 400);
     // Pendant la lecture, sauf si on a choisi de tout garder : seules les annonces indispensables passent
     function omActive() { const b = document.getElementById('oneMoreBox'); return !!(b && !b.classList.contains('hidden')); }
-    function readMute() { try { if (omActive()) return true; const c = readCfg(); return !!(c && !c.keepAnn && c.started && !readDone(c)); } catch (e) { return false; } }
+    function readMute() { try { if (omActive()) return true; if (typeof yt !== 'undefined' && yt.active && ytCfg().keepAnn === false) return true; const c = readCfg(); return !!(c && !c.keepAnn && c.started && !readDone(c)); } catch (e) { return false; } }
     function speakOpt(t) { if (!readMute()) speakLive(t); }
     function speakOptP(p, o) { if (!readMute()) speak(p, o); }
     function openReadModal() {
@@ -20585,7 +20621,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
         ${words ? `<button type="button" onclick="if(confirm('Retirer le texte ?')){readSave(false);mediaRender()}" style="min-height:40px;border:none;background:none;color:#94a3b8;font-size:13px;font-weight:700">🗑 Retirer le texte</button>` : ''}`;
     }
     function readManualGo() { const c = readCfg(); if (!c) return; rp.go = true; rp.userPause = false; readTick.lastEnd = 0; rp.lastAnnEnd = 0; rp.introEnd = Date.now() - 5000; rp.introSpk = true; showToast('📖 Lecture lancée'); readGoBtnSync(); }
-    function readGoBtnSync() { const b = document.getElementById('readGoBtn'); if (!b) return; const c = readCfg(); const on = !!(c && c.start === 'manual' && !c.started && !rp.go && timerState.sessionStarted && !timerState.finished); b.style.display = on ? 'block' : 'none'; }
+    function readGoBtnSync() { const b = document.getElementById('readGoBtn'); if (!b) return; const c = readCfg(); const on = !!(c && c.start === 'manual' && !c.started && !rp.go && timerState.sessionStarted && !timerState.finished); b.style.display = 'none'; window.__readGoOn = on; }
     setInterval(() => { try { readGoBtnSync(); } catch (e) { } }, 1000);
     function readSet(id, v) {
       const e = document.getElementById(id); if (e) e.value = v;
@@ -20979,7 +21015,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       if (!q) { showToast('Tape des mots-clés'); if (i) i.focus(); return; }
       if (!getGeminiKey()) { showToast('Clé Gemini nécessaire (Voix & réglages)'); return; }
       const c = ytCfg(), mx = +c.maxMin || 0; yt.searching = true; ytSet({ q });
-      const prompt = `Utilise la recherche Google pour trouver 10 vidéos YouTube différentes qui correspondent à : « ${q} ».${mx ? ` Chaque vidéo doit durer AU MAXIMUM ${mx} minutes.` : ''} Privilégie des vidéos populaires et de bonne qualité, lisibles dans un lecteur intégré (pas de clips musicaux officiels bloqués, pas de directs).
+      const prompt = `Utilise la recherche Google pour trouver 12 vidéos YouTube différentes qui correspondent à : « ${q} ».${mx ? ` Elles seront enchaînées pendant ${mx} minutes au total : propose des durées variées (des courtes et des plus longues), aucune ne dépassant ${mx} minutes, et indique la durée exacte de chacune.` : ''} Privilégie des vidéos populaires et de bonne qualité, lisibles dans un lecteur intégré (pas de clips musicaux officiels bloqués, pas de directs).
 Donne uniquement des vidéos qui existent vraiment, avec leur identifiant YouTube exact (les 11 caractères après « watch?v= »). N'invente jamais d'identifiant.
 Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre","min":durée en minutes}]`;
       let arr = [];
@@ -20991,7 +21027,11 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       } catch (e) { console.warn('yt search', e); }
       arr = arr.filter(x => x && /^[\w-]{11}$/.test(String(x.id || ''))).filter(x => !mx || !(+x.min > mx + 1));
       const ok = await Promise.all(arr.map(x => ytIdOk(x.id)));
-      const found = arr.filter((x, k) => ok[k]).slice(0, 8).map(x => ({ id: x.id, t: String(x.title || '').slice(0, 90), min: +x.min || 0, auto: true }));
+      let good = arr.filter((x, k) => ok[k]).map(x => ({ id: x.id, t: String(x.title || '').slice(0, 90), min: +x.min || 0, auto: true }));
+      // Durée max de l'ensemble : on garde les vidéos qui tiennent dans le total (vidéos manuelles comprises)
+      if (mx) { let tot = (ytCfg().vids || []).filter(v => !v.auto).reduce((a, v) => a + (+v.min || 0), 0); const pick = [];
+        good.forEach(v => { if (v.min && tot + v.min <= mx + 1) { pick.push(v); tot += v.min; } }); good = pick.length ? pick : good.filter(v => v.min).sort((a, b) => a.min - b.min).slice(0, 1); }
+      const found = good.slice(0, 8);
       yt.searching = false;
       if (!found.length) { showToast('Aucune vidéo trouvée, essaie d\'autres mots-clés'); try { mediaRender(); } catch (e) { } return; }
       const keep = (ytCfg().vids || []).filter(v => !v.auto);
@@ -20999,7 +21039,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       showToast(`▶️ ${found.length} vidéo${found.length > 1 ? 's' : ''} trouvée${found.length > 1 ? 's' : ''} : elles s'enchaîneront`);
     }
     function ytGo() { yt.startedOnce = true; ytStart(true); ytGoSync(); }
-    function ytGoSync() { const b = document.getElementById('ytGoBtn'); if (!b) return; const c = ytCfg(), sess = getActiveSession() || {}; const on = !!(c.on && c.start === 'btn' && sess.type === 'tapis' && !yt.active && timerState.sessionStarted && !timerState.finished && (ytIds(c).length || c.url)); b.style.display = on ? 'block' : 'none'; }
+    function ytGoSync() { const b = document.getElementById('ytGoBtn'); if (!b) return; const c = ytCfg(), sess = getActiveSession() || {}; const on = !!(c.on && c.start === 'btn' && sess.type === 'tapis' && !yt.active && timerState.sessionStarted && !timerState.finished && (ytIds(c).length || c.url)); b.style.display = 'none'; window.__ytGoOn = on; }
     // Démarrage différé : après l'échauffement, ou au bouton
     setInterval(() => { try {
       ytGoSync();
@@ -21007,7 +21047,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       const st = timerState.stages || [], cur = st[timerState.currentStageIndex];
       if (!st.some(x => x.type === 'chauffe') || (cur && cur.type !== 'chauffe')) { yt.startedOnce = true; ytStart(true); }
     } catch (e) { } }, 1000);
-    function ytCheckMax() {
+    function ytCheckMax() { return;
       try { const c = ytCfg(), mx = +c.maxMin || 0; if (!mx || !yt.player) return; const d = yt.player.getDuration(), vd = yt.player.getVideoData && yt.player.getVideoData(), id = vd && vd.video_id;
         const auto = (c.vids || []).some(v => v.id === id && v.auto); if (auto && d > mx * 60 + 30) yt.player.nextVideo(); } catch (e) { }
     }
@@ -21016,7 +21056,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       if (!c.on || sess.type !== 'tapis' || yt.active) return;
       if (!force && (c.start === 'warm' || c.start === 'btn')) return;
       const p = c.url ? ytParse(c.url) : null, ids = ytIds(c); if (!ids.length && !(p && p.list)) return;
-      yt.active = true; yt.errs = 0;
+      yt.active = true; yt.errs = 0; yt.playSec = 0; yt.lastT = 0;
       try { if (spConnected() && (sp.playing || sp.pausedByUs)) { sp.ytPaused = true; sp.pausedByUs = false; spApi('PUT', '/me/player/pause' + (sp.device ? `?device_id=${sp.device}` : '')); sp.playing = false; } spBarRender(); } catch (e) { }
       document.getElementById('ytBox').classList.remove('hidden'); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 50);
       try { await ytLoadApi(); } catch (e) { showToast('Vidéo YouTube impossible à charger'); ytStop(); return; }
@@ -21032,7 +21072,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
     }
     function ytStop() {
       const wasOn = yt.active;
-      yt.active = false; yt.ready = false; yt.vol = -1; yt.autoPaused = false;
+      yt.active = false; yt.ready = false; yt.vol = -1; yt.autoPaused = false; yt.lastT = 0; document.body.classList.remove('yt-play');
       try { if (sp.ytPaused) { sp.ytPaused = false; if (wasOn && spConnected() && timerState.sessionStarted && !timerState.finished) spApi('PUT', '/me/player/play' + (sp.device ? `?device_id=${sp.device}` : '')).then(ok => { if (ok != null) { sp.playing = true; sp.at = Date.now(); } spBarRender(); }); } spBarRender(); } catch (e) { }
       try { yt.player && yt.player.destroy(); } catch (e) { }
       yt.player = null;
@@ -21058,6 +21098,9 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
       if (!yt.player || !yt.ready) return;
       try {
         const st = yt.player.getPlayerState(), talk = isSpeaking();
+        const pl = yt.active && (st === 1 || (yt.autoPaused && timerState.isRunning)); if (document.body.classList.contains('yt-play') !== pl) { document.body.classList.toggle('yt-play', pl); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
+        if (st === 1) { const n = Date.now(); if (yt.lastT) yt.playSec = (yt.playSec || 0) + Math.min(1, (n - yt.lastT) / 1000); yt.lastT = n;
+          const mx = +ytCfg().maxMin || 0; if (mx && yt.playSec > mx * 60) { showToast(`▶️ Fin de la vidéo : ${mx} min atteintes`); ytStop(); return; } } else yt.lastT = 0;
         if (yt.vol !== 100) { yt.player.setVolume(100); yt.vol = 100; }
         if ((talk || (!timerState.isRunning && timerState.sessionStarted)) && st === 1) { yt.player.pauseVideo(); yt.autoPaused = true; }
         else if (!talk && timerState.isRunning && yt.autoPaused) { yt.player.playVideo(); yt.autoPaused = false; }
@@ -21140,7 +21183,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
     }
     setInterval(() => { try { if (document.body.classList.contains('home') && homeSessSub === 'media') { const e = document.getElementById('homeMediaPane'); if (e) e.innerHTML = homeMediaPaneHtml(); } } catch (e) { } }, 2000);
     // Réglages médias & annonces : propres à la séance, ou par défaut pour toutes
-    const MEDIA_AS_KEYS = ['newsRate', 'newsLen', 'newsDuck', 'aiRate', 'voiceRate', 'introRecap', 'encouragements', 'fuelReminders', 'encFreq', 'encFocus', 'coachProfile', 'coachTip', 'hrEvery', 'drinkEvery', 'radio', 'paceChk', 'aiStyle', 'bilan', 'annLen'];
+    const MEDIA_AS_KEYS = ['hrRepStyle', 'newsRate', 'newsLen', 'newsDuck', 'aiRate', 'voiceRate', 'introRecap', 'encouragements', 'fuelReminders', 'encFreq', 'encFocus', 'coachProfile', 'coachTip', 'hrEvery', 'drinkEvery', 'radio', 'paceChk', 'aiStyle', 'bilan', 'annLen'];
     const MEDIA_SE_KEYS = ['kmAnnounce', 'announceVap', 'paceAdvice', 'navTurns', 'lapM'], MEDIA_SP_KEYS = ['off', 'pl', 'plStart'];
     function mediaSnapTake() {
       const pk = (o, K) => { const r = {}; K.forEach(k => { if (o && o[k] !== undefined) r[k] = JSON.parse(JSON.stringify(o[k])); }); return r; };
@@ -21244,9 +21287,12 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
         const list = ids.map((id, k) => { const v = info(id); return `<div style="display:flex;align-items:center;gap:10px;padding:6px;border-radius:12px;background:#0b1324;border:1px solid #1e293b"><span style="font-size:12px;font-weight:900;color:#64748b;width:16px;text-align:center">${k + 1}</span><img src="https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg" alt="" style="width:88px;height:50px;border-radius:8px;object-fit:cover;flex:none"><span style="flex:1;min-width:0;font-size:12.5px;font-weight:700;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${plEsc(v.t || 'Vidéo ajoutée')}${v.min ? ` <span style="color:#94a3b8">· ${v.min} min</span>` : ''}</span><button type="button" onclick="ytRm('${id}')" aria-label="Retirer" style="width:36px;height:36px;border-radius:18px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900;flex:none">✕</button></div>`; }).join('');
         body = `${lab2('🔎 Recherche par mots-clés')}<div style="display:flex;gap:6px"><input id="ytQ" type="text" maxlength="120" placeholder="Ex. : documentaire espace, F1 résumé…" class="pm-in" style="flex:1;height:46px;font-size:14px" value="${plEsc(yc.q || '')}" onkeydown="if(event.key==='Enter')ytSearch()"><button type="button" onclick="ytSearch()" ${yt.searching ? 'disabled' : ''} style="width:56px;border-radius:12px;border:none;background:#ef4444;color:#fff;font-weight:900;font-size:18px">${yt.searching ? '⏳' : '🔎'}</button></div>
           <span style="font-size:11.5px;color:#64748b">Le coach choisit les vidéos tout seul et les enchaîne.</span>
-          ${lab2('⏱️ Durée max par vidéo')}<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px">${[[0, 'Sans'], [10, '10\''], [20, '20\''], [30, '30\''], [45, '45\''], [60, '60\'']].map(([v, l]) => ch((+yc.maxMin || 0) === v, `ytSet({maxMin:${v}})`, l)).join('')}</div>
+          ${lab2('⏱️ Durée max de la playlist')}<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">${[[0, 'Sans'], [5, '5\''], [10, '10\''], [20, '20\''], [30, '30\''], [45, '45\''], [60, '60\'']].map(([v, l]) => ch((+yc.maxMin || 0) === v, `ytSet({maxMin:${v}})`, l)).join('')}</div>
           ${lab2('🏁 Démarrage de la vidéo')}<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px">${ch(!yc.start || yc.start === 'go', "ytSet({start:'go'})", '🏁 Au départ')}${ch(yc.start === 'warm', "ytSet({start:'warm'})", '🔥 Après échauff.')}${ch(yc.start === 'btn', "ytSet({start:'btn'})", '👆 Au bouton')}</div>
-          ${ids.length ? `${lab2(`▶️ À la suite (${ids.length})`)}${list}` : ''}
+          <span style="font-size:11.5px;color:#64748b">La vidéo s'arrête une fois ce temps écoulé.</span>
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;color:#e2e8f0;padding:6px 2px">📣 Garder toutes les annonces du coach<input type="checkbox" class="sw" ${yc.keepAnn === false ? '' : 'checked'} onchange="ytSet({keepAnn:this.checked})"></label>
+          <span style="font-size:11.5px;color:#64748b;margin-top:-6px">Désactivé : seules les annonces essentielles (changements de segment…) coupent la vidéo.</span>
+          ${ids.length ? `${lab2(`▶️ À la suite (${ids.length}${(() => { const m = ids.reduce((a, id) => a + (+info(id).min || 0), 0); return m ? ` · ${m} min` : ''; })()})`)}${list}` : ''}
           ${yc.url && !vid && P && P.list ? `<div style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#0b1324;border:1px solid #1e293b"><span style="font-size:26px">📃</span><span style="flex:1;font-size:13px;font-weight:800">Playlist YouTube${ids.length ? ' (ignorée : les vidéos ci-dessus passent avant)' : ''}</span><button type="button" onclick="ytRm('list')" aria-label="Retirer" style="width:36px;height:36px;border-radius:18px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:900">✕</button></div>` : ''}
           ${lab2('🔗 Ou ajoute tes vidéos')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${big('ytOpenSite()', '↗ YouTube', '#ef4444', '#fff')}${big('mediaYtPaste()', '📋 Coller un lien')}</div>
           <span style="font-size:11.5px;color:#64748b">Chaque lien collé s'ajoute à la suite. Mode poche : le son continue (écran noir). Écran éteint : YouTube s'arrête.</span>`;
