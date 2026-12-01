@@ -4162,6 +4162,25 @@
       };
     }
     const _vtCache = {};
+    // Phrases en plus (tous les profils sauf neutre) pour varier d'une séance à l'autre
+    const ENC_EXTRA_FR = {
+      fast: ['Garde cette foulée, elle est bonne.', 'Bras actifs, regard devant.', 'Tu tiens le rythme, continue comme ça.', 'Respire profondément, tout va bien.', 'Pose le pied sous toi, reste léger.', 'Concentre-toi sur la prochaine minute, rien d\'autre.', 'Joli travail, la vitesse est là.', 'Tu es dans ta bulle, reste dedans.', 'Chaque foulée compte, continue.', 'Tu gères très bien cette fraction.', 'Pense à relâcher la mâchoire.', 'C\'est ici que tu progresses.'],
+      boost: ['Tu as encore du jus, montre-le !', 'On ne lâche rien !', 'Accroche-toi, c\'est bientôt fini !', 'Allez, tout ce qu\'il te reste !', 'Ça brûle, c\'est normal, tiens bon !', 'Dernier effort, tu y es presque !', 'Fais-toi plaisir sur la fin !', 'Encore un peu, tu le mérites !', 'Plus fort que la fatigue !', 'Termine en beauté !'],
+      mental: ['Ta tête décide, tes jambes suivent.', 'Pense à la fierté à l\'arrivée.', 'La fatigue passe, la fierté reste.', 'Tu as déjà fait le plus dur.', 'Un pas après l\'autre, simplement.', 'Ce moment difficile, c\'est lui qui te fait progresser.', 'Tu es plus solide que tu ne le crois.', 'Reste dans l\'instant présent.', 'Souviens-toi pourquoi tu cours.'],
+      push: ['Quelques secondes, donne tout !', 'Finis fort !', 'Dernière ligne droite !', 'Accélère jusqu\'au bout !', 'Lâche les chevaux !', 'Jusqu\'au bip, pas avant !'],
+      easy: ['Profite de ce moment pour souffler.', 'Laisse le cardio redescendre tranquillement.', 'Relâche les épaules et les mains.', 'Bois une gorgée si tu peux.', 'Respiration lente, tout en douceur.', 'Récupère bien, la suite arrive.', 'Secoue un peu les bras, détends-toi.', 'C\'est le moment de faire le plein d\'énergie.'],
+      hill: ['Petits pas, bras actifs, tu montes bien.', 'Penche-toi légèrement en avant, ça aide.', 'Regarde un peu plus loin devant toi.', 'Garde la cadence, pas la vitesse.'],
+      half: ['La moitié, c\'est fait.', 'Mi-parcours de ce segment, ça avance bien.', 'On a passé la moitié, continue comme ça.'],
+      warm: ['Monte en température doucement.', 'Prends le temps de bien t\'échauffer, ça paie ensuite.', 'Foulée souple, respiration calme.', 'Profite de l\'échauffement pour te concentrer sur la séance.'],
+      praise: ['Belle séance, sérieusement.', 'Tu peux être content de toi.', 'Du beau travail aujourd\'hui.', 'Une séance de plus dans les jambes, bravo.', 'Régulier et appliqué, c\'est parfait.', 'Ça, c\'est une séance bien menée.']
+    };
+    const ENC_EXTRA_PROFILE = {
+      exigeant: { fast: ['Pas de relâchement, reste précis.', 'Tiens l\'allure exacte, pas moins.', 'Concentration, c\'est maintenant que ça se joue.'], boost: ['Serre les dents et tiens.', 'Ce n\'est pas le moment de flancher.'] },
+      competition: { fast: ['Imagine la ligne d\'arrivée.', 'Tu cours comme le jour J.', 'Reste dans ta course, allure de compétition.'], boost: ['Va chercher la place !', 'Le chrono t\'attend, accélère !'] },
+      flatteur: { fast: ['Quelle allure, c\'est superbe !', 'Tu cours avec une aisance impressionnante.'], boost: ['Tu es incroyable, continue !', 'Quel caractère, bravo !'] },
+      bienveillant: { fast: ['Tu fais ça très bien, à ton rythme.', 'Écoute ton corps, tu gères parfaitement.'], easy: ['Prends soin de toi, tout va bien.'] },
+      motivant: { fast: ['Tu es une machine aujourd\'hui !', 'Ça avance fort, continue !'], boost: ['Allez, on y va, on ne lâche rien !', 'Montre de quoi tu es capable !'] }
+    };
     function VT() {
       const en = appData.audioSettings.voiceLang === 'en';
       const pid = coachProfileId();
@@ -4175,7 +4194,12 @@
       }
       const fem = runnerProfile().sex === 'F';
       const key = pid + (fem ? '_F' : '_M');
-      return _vtCache[key] || (_vtCache[key] = Object.assign({}, VOICE_TEXT.fr, buildProfileText(pid, fem)));
+      if (_vtCache[key]) return _vtCache[key];
+      const B = Object.assign({}, VOICE_TEXT.fr, buildProfileText(pid, fem));
+      if (pid !== 'neutre') { const X = ENC_EXTRA_FR, F = a => a.map(x => fem ? feminizeFr(x) : x), P = ENC_EXTRA_PROFILE[pid] || {};
+        ['fast', 'boost', 'mental', 'push', 'easy', 'hill', 'half', 'warm'].forEach(k => { B[k] = (B[k] || []).concat(F(X[k] || []), F(P[k] || [])); });
+        const pr0 = B.praise; B.praise = f => pr0(f).concat(X.praise.map(x => f ? feminizeFr(x) : x)); }
+      return (_vtCache[key] = B);
     }
     function coachToneText() {
       const p = coachProfile();
@@ -4267,7 +4291,7 @@
     function sessElapsedSec() { return Math.max(0, ((timerState.totalSessionMs || 0) - (timerState.totalRemainingMs || 0)) / 1000); }
     function phraseUsedCount(txt) { return (phraseUse.get(txt) || []).length; }
     function notePhraseUse(txt) { const at = pickAtSec !== null ? pickAtSec : sessElapsedSec(); const a = phraseUse.get(txt) || []; a.push(at); phraseUse.set(txt, a); }
-    function resetPhraseUse() { phraseUse = new Map(); }
+    function resetPhraseUse() { phraseUse = new Map(); try { encHistNew(); } catch (e) { } }
     const PICK_FALLBACK = { hillEnd: ['push', 'boost'], push: ['boost', 'mental', 'fast'], boost: ['fast', 'push', 'mental'], mental: ['boost', 'push'], fast: ['boost', 'push'], easy: ['praise'], praise: ['easy'] };
     function pickNoRepeat(kind, depth = 0) {
       const all = phraseList(kind);
@@ -4281,7 +4305,17 @@
       if (choice0) notePhraseUse(choice0);
       return choice0;
     }
+    // Phrases dites aux 2 dernières séances : évitées si on a mieux
+    let encHist = null;
+    function encHistLoad() { if (encHist) return encHist; try { encHist = JSON.parse(localStorage.getItem('tapis_enchist') || '{}') || {}; } catch (e) { encHist = {}; } if (!Array.isArray(encHist.prev)) encHist.prev = []; if (!Array.isArray(encHist.cur)) encHist.cur = []; return encHist; }
+    function encHistNew() { const h = encHistLoad(); if (h.cur.length) { h.prev = h.cur.concat(h.prev).slice(0, 160); h.cur = []; } try { localStorage.setItem('tapis_enchist', JSON.stringify(h)); } catch (e) { } }
+    function encHistNote(x) { const h = encHistLoad(); if (!h.cur.includes(x)) { h.cur.push(x); try { localStorage.setItem('tapis_enchist', JSON.stringify(h)); } catch (e) { } } }
     function pickNoRepeatRaw(kind, arr) {
+      if (!arr.length) return '';
+      if (kind !== 'warmEnd' && arr.length > 2) { const h = encHistLoad(), fresh = arr.filter(x => !h.prev.includes(x)); if (fresh.length >= 2 || (fresh.length && arr.length > 4)) arr = fresh; }
+      const ch = pickNoRepeatRaw0(kind, arr); if (ch) encHistNote(ch); return ch;
+    }
+    function pickNoRepeatRaw0(kind, arr) {
       if (!arr.length) return '';
       if (arr.length < 2) return arr[0];
       const recent = lastPicked[kind] || [];
@@ -12395,8 +12429,8 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
           // Segment lent : silence, sauf cardio BEAUCOUP trop haut après 1'30 de segment
           const lim = cur.type === 'chauffe' || cur.type === 'recup' ? (eMax ? eMax + 10 : null) : (hT ? hT.hi + 15 : null);
           if (lim && hrNow && elapsedMs >= 90000 && hrNow > lim) { if (!runData.hrHighSince) runData.hrHighSince = now; } else runData.hrHighSince = 0;
-          if (runData.hrHighSince && now - runData.hrHighSince > 15000 && now - runData.lastHrAt > 120000) {
-            runData.lastHrAt = now;
+          if (runData.hrHighSince && now - runData.hrHighSince > 15000 && now - runData.lastHrAt > 120000 && now - (runData.hrAlertAt || 0) > 120000) {
+            runData.lastHrAt = runData.hrAlertAt = now;
             const en = appData.audioSettings.voiceLang === 'en', tap = getActiveSession().type === 'tapis';
             const what = cur.type === 'chauffe' ? (en ? 'a warm-up' : 'un échauffement') : cur.type === 'recup' ? (en ? 'a cool-down' : 'un retour au calme') : (en ? 'a recovery' : 'une récup');
             speakLive(en ? `Heart rate far too high for ${what}: ${hrNow}. Slow down${tap ? ' one notch' : ''}.`
@@ -12404,11 +12438,7 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
             return;
           }
         }
-        else if (redZoneAlert(cur, hrNow, now)) { return; }
-        else if (hT && hrNow) { if (hrAdvice(cur, hT, elapsedMs, now)) return; } else if (s.fcMax && hrNow && now - runData.lastHrAt > 90000) {
-          const lim = cur.intensity === 'fast' ? 0.97 : 0.92;
-          if (hrNow >= s.fcMax * lim) { runData.lastHrAt = now; speak([t.hrHigh]); return; }
-        }
+        else if (hrNow && hrMaxAlert(cur, hT, now)) { return; }
       }
       // Allure et VAP : seulement sans cardio, et seulement sur les fractions rapides (la VAP prévue d'un footing peut être mal estimée)
       if (false && !hrFresh() && cur.intensity === 'fast' && gpsWanted() && (s.paceAdvice || s.announceVap) && cur.type === 'palier' && !cur.isFree && elapsedMs > 30000 && !((getActiveSession() || {}).test || {}).proto) {
@@ -12474,6 +12504,39 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
     function zoneNum(hr) { const z = zoneOf(hr); return z ? +z.slice(1) : 0; }
     // Consigne d'allure d'après le cardio : au-dessus de la cible → ralentis ; bien en dessous → accélère
     // Seuils : + 5 bpm au-dessus du haut de la cible pendant 30 s ; 8 bpm sous le bas de la cible pendant 60 s (pas sur les fractions courtes : le cardio monte en retard)
+    // FC instantanée au-dessus de la FC max cible (la moyenne du segment n'est commentée que dans les bilans).
+    // On n'annonce que si le dépassement est net et dure : +20 pendant 10 s, +10 pendant 45 s, +5 pendant 3 min.
+    // Jamais plus d'une annonce cardio toutes les 2 min.
+    const HR_OVER_RULES = [[20, 10000], [10, 45000], [5, 180000]];
+    function hrOverLevel(lim, now) {
+      const S = runData.hrSamples || [], st0 = now - stageElapsedSec() * 1000, since = Math.max(st0, runData.hrAlertAt || 0);
+      for (const [x, w] of HR_OVER_RULES) {
+        if (now - since < w) continue;
+        const win = S.filter(q => q.t >= now - w && q.t <= now);
+        if (win.length < Math.max(4, w / 1000 * 0.25) || win[0].t > now - w + 6000) continue;
+        if (win.filter(q => q.hr - lim >= x).length / win.length >= 0.9) return { x, w, hr: win[win.length - 1].hr };
+      }
+      return null;
+    }
+    function hrMaxAlert(cur, hT, now) {
+      const ss = getActiveSession() || {}, fc = runnerFcMax();
+      if (!cur || ss.kind === 'test' || ss.kind === 'course' || isRecoveryStage(cur) || now - (runData.lastHrAt || 0) < 120000 || now - (runData.hrAlertAt || 0) < 120000) return false;
+      const g = sessHrGoal(ss);
+      let lim = 0;
+      if (g && g.kind === 'max') lim = cur.type === 'palier' && cur.intensity === 'fast' && !cur.isFree ? g.max : (hT ? (hT.max || hT.hi) : 0);
+      else lim = hT ? (hT.max || hT.hi) : (g && g.max) || 0;
+      if (!lim && fc) lim = Math.round(fc * (cur.intensity === 'fast' ? 0.95 : 0.9));
+      if (!lim) return false;
+      const L = hrOverLevel(lim, now); if (!L) return false;
+      runData.hrAlertAt = runData.lastHrAt = now;
+      const en = appData.audioSettings.voiceLang === 'en', tap = ss.type === 'tapis', hr = L.hr, ex = Math.max(L.x, hr - lim);
+      const fr = L.x >= 20 ? [`Cardio à ${hr}, ${ex} pulsations au-dessus de ton max de ${lim}. Ralentis tout de suite${tap ? ', d\'un kilomètre heure' : ''}.`, `Attention, ${hr} de cardio pour un max à ${lim}. Lève le pied maintenant.`]
+        : L.x >= 10 ? [`Cardio à ${hr} depuis une minute, au-dessus de ton max de ${lim}. Ralentis un peu${tap ? ', d\'un demi kilomètre heure' : ''}.`, `Ton cardio reste à ${hr}, ${ex} de plus que ton max de ${lim}. Calme un peu le rythme.`]
+        : [`Cardio un peu haut depuis quelques minutes : ${hr} pour un max de ${lim}. Relâche légèrement.`, `Ça fait quelques minutes que tu es à ${hr}, juste au-dessus de ton max de ${lim}. Respire et relâche un peu.`];
+      const enT = L.x >= 20 ? `Heart rate ${hr}, ${ex} beats above your max of ${lim}. Slow down now.` : L.x >= 10 ? `Heart rate ${hr} for a minute, above your max of ${lim}. Ease off a little.` : `Heart rate a bit high for a few minutes: ${hr} for a max of ${lim}. Relax slightly.`;
+      speakLive(en ? enT : pickRandom(fr));
+      return true;
+    }
     function hrAdvice(cur, hT, elapsedMs, now) {
       if (!cur || cur.type !== 'palier' || cur.isFree) return false;
       const fast = cur.intensity === 'fast', shortRep = fast && cur.durationSec < 150;
@@ -12525,7 +12588,7 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       if (it.vit && p.avgKmh > 0) parts.push(short ? (en ? `average ${sp(p.avgKmh)}` : `moyenne ${sp(p.avgKmh)}`) : (en ? `average speed ${sp(p.avgKmh)} km per hour` : `vitesse moyenne ${sp(p.avgKmh)} kilomètres heure`));
       if (it.vap && p.vap && Math.abs(p.vap - p.avgKmh) >= 0.3) parts.push(short ? `VAP ${sp(p.vap)}` : (en ? `grade adjusted speed ${sp(p.vap)}` : `vitesse ajustée à la pente ${sp(p.vap)}`));
       if (it.cible && p.need > 0 && p.avgKmh > 0) {
-        const d = p.avgKmh - p.need, red = p.hr && zoneNum(p.hr) >= 5;
+        const d = (p.vap > 0 ? p.vap : p.avgKmh) - p.need, red = p.hr && zoneNum(p.hr) >= 5; // VAP du segment vs vitesse cible (sur plat)
         const tg = short ? (en ? `for ${sp(p.need)}` : `pour ${sp(p.need)}`) : (en ? `your target here is ${sp(p.need)}` : `ta cible ici est ${sp(p.need)}`);
         if (Math.abs(d) <= 0.3) parts.push(short ? (en ? `${tg}, good` : `${tg}, c'est bon`) : (en ? `${tg}: right on target` : `${tg} : tu es pile dans la cible`));
         else if (d < 0) parts.push(red ? (en ? `${tg}, heart rate in the red zone: hold this pace or ease off` : `${tg}, cardio en zone rouge : maintiens ce rythme ou ralentis`) : short ? (en ? `${tg}, speed up` : `${tg}, accélère`) : (en ? `${tg}: speed up a little` : `${tg} : accélère un peu`));
@@ -12557,10 +12620,10 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
           const hrs = (runData.hrSamples || []).filter(x => x.t >= runData.bilAt).map(x => x.hr), hr = hrs.length >= 5 ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null;
           const ss = getActiveSession() || {}, samples = runData.track.slice(runData.bilIdx);
           const lapSt = trackChunkStats(samples.length >= 2 ? samples : runData.track.slice(-3), { pente: gpsWanted() ? 0 : (parseFloat(ss.pente) || 0) });
-          let need = 0;
+          let need = 0; void 0;
           if (gpsWanted() && ss.type !== 'tapis' && !ss.free && cur.type === 'palier' && !cur.isFree) {
             const tg = samples.map(r => parseFloat((timerState.stages[r[3]] || {}).speed) || 0).filter(Boolean), tgt = tg.length ? tg.reduce((a, b) => a + b, 0) / tg.length : (parseFloat(cur.speed) || 0);
-            const tgtVap = (ss.kind === 'course' || ss.kind === 'test') && ss.route ? sessVapKmh(ss, tgt) : tgt; if (tgtVap > 0) need = tgtVap / paceCostFactor(secs);
+            const tgtVap = tgt; if (tgtVap > 0) need = tgtVap / paceCostFactor(secs); /* cible = vitesse sur plat, comparée à la VAP */
           }
           let drink = false; if (B.it.boire) { const gap = bilanDrinkGap() * 60000; if (sessEl - (runData.lastDrinkMs || 0) >= gap) { drink = true; runData.lastDrinkMs = sessEl; } }
           const p = { mode: B.mode, n, L, totKm: dist, sessSec: sessEl / 1000, avgKmh, vap: lapSt ? lapSt.vap : null, hr, hrT: hrTargetFor(cur), need, remSec: timerState.totalRemainingMs / 1000, drink };
@@ -15657,7 +15720,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
       return Object.keys(by).map(Number).sort((a, b) => a - b).map(k => {
         const g = by[k], st = stages[k] || {};
         return {
-          i: k,
+          i: k, ext: st.isExtension ? 1 : undefined,
           name: st.type === 'palier' ? (st.nbBlocs > 1 ? `B${st.blocIndex} ` : '') + (st.totalReps > 1 ? `R${st.repIndex} ` : '') + `${formatSpeed(st.speed)}` :
             st.type === 'chauffe' ? 'Échauff.' : st.type === 'recupBloc' ? 'Récup bloc' : st.type === 'recup' ? 'Retour calme' : `Seg ${k + 1}`,
           target: parseFloat(st.plannedSpeed ?? st.speed) || null,
@@ -15782,7 +15845,14 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         rcProfileRuns(P).forEach(x => { const st = rcStats(P, x.a, x.b); out.push({ a: x.a, b: x.b, label: Math.abs(st.g) < 1.5 ? 'Plat' : st.g > 0 ? 'Montée' : 'Descente' }); });
       } else {
         let a = 0;
-        for (let i = 1; i <= R.length; i++) if (i === R.length || R[i].seg !== R[a].seg) { const s = P.seg.find(x => x.i === R[a].seg); out.push({ a, b: i - 1, label: s ? s.name : `Segment ${R[a].seg + 1}`, target: s && s.target }); a = i; }
+        for (let i = 1; i <= R.length; i++) if (i === R.length || R[i].seg !== R[a].seg) {
+          const s = P.seg.find(x => x.i === R[a].seg), lab = s ? s.name : `Segment ${R[a].seg + 1}`, prev = out[out.length - 1];
+          // Prolongation (ou même segment coupé en deux) : on la colle au segment précédent
+          const special = l => /chauff|calme|r[ée]cup/i.test(l || '');
+          if (prev && !special(prev.label) && !special(lab) && ((s && s.ext) || (lab === prev.label && Math.abs((s && s.target || 0) - (prev.target || 0)) < 0.01))) prev.b = i - 1;
+          else out.push({ a, b: i - 1, label: lab, target: s && s.target });
+          a = i;
+        }
       }
       return out;
     }
@@ -16411,10 +16481,11 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
       if (!hrTab && !item.live && (hh.id || item.rawIdx >= 0)) hrTab = '<span style="font-size:13px;color:#94a3b8">Pas de cardio enregistré par l\'app pour cette séance.</span>' + histHrShotHtml(hh, item);
       if (!item.live && (hh.id || item.rawIdx >= 0)) graphTab = (graphTab || '') + histDataShotHtml(hh, item);
       const infoEd = item.live ? '' : (stats ? '' : histNoteFeelHtml(hh, item)) + histInfoHtml(hh, item);
-      const tabs = [['recap', '📊', `${noData}${recLine}${stats}${infoEd}` || '<span style="color:#94a3b8">Pas de données</span>', 'Récap'], ['coach', '🧠', item.live ? '' : coachTab, 'Analyse'], ['hr', '❤️', hrTab, 'Cardio'], ['seg', '📋', segTab, 'Segments'], ['graph', '📈', graphTab, 'Graph.'], ['map', '🗺️', mapTab, 'Carte']].filter(t => t[2]);
+      if (!appData.histTabV2) { appData.histTabV2 = 1; appData.histTab = 'coach'; }
+      const tabs = [['coach', '🧠', item.live ? '' : coachTab, 'Analyse'], ['recap', '📊', `${noData}${recLine}${stats}${infoEd}` || '<span style="color:#94a3b8">Pas de données</span>', 'Récap'], ['hr', '❤️', hrTab, 'Cardio'], ['seg', '📋', segTab, 'Segments'], ['graph', '📈', graphTab, 'Graph.'], ['map', '🗺️', mapTab, 'Carte']].filter(t => t[2]);
       if (mapTab && cur0() === 'map') setTimeout(() => histMapInitAll(), 60);
       function cur0() { return tabs.some(t => t[0] === appData.histTab) ? appData.histTab : tabs.length ? tabs[0][0] : 'coach'; }
-      const cur = tabs.some(t => t[0] === appData.histTab) ? appData.histTab : 'recap';
+      const cur = tabs.some(t => t[0] === appData.histTab) ? appData.histTab : tabs.length ? tabs[0][0] : 'recap';
       const tid = 'ht' + Math.random().toString(36).slice(2, 8);
       return `<div id="${tid}" data-htab style="display:flex;flex-direction:column;gap:12px;color:#f1f5f9;font-size:14px">
         <div role="tablist" style="display:grid;grid-template-columns:repeat(${tabs.length},minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:#0f172a">${tabs.map(([k2, l, , al]) => `<button type="button" role="tab" aria-label="${al}" title="${al}" data-httab="${k2}" onclick="setHistTab('${tid}','${k2}')" style="min-height:48px;border:none;border-radius:9px;padding:3px 1px 5px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1;${k2 === cur ? 'background:#38bdf8;color:#04121f' : 'background:transparent;color:#94a3b8'}"><span style="font-size:16px">${l}</span><span style="font-size:11.5px;font-weight:800;white-space:nowrap">${al}</span></button>`).join('')}</div>
