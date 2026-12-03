@@ -6591,6 +6591,7 @@ Réponds uniquement en JSON : {"minutes":27.5,"explication":"2 phrases courtes e
         kind: sess.kind || undefined, notes: sess.notes || undefined, type: sess.type, endAt: Date.now(),
         track: timerState.finished ? (timerState.runTrack || []) : [],
         seg: timerState.finished ? (timerState.runSeg || []) : [],
+        planSnap: (() => { try { return { st: (timerState.stages || []).map(x => [x.type, +x.speed || 0, x.durationSec, x.intensity || '', x.isExtension ? 1 : 0]), py: ((getActiveSession() || {}).pyramide || []).map(q => [+q.speed || 0, +q.duration || 0, q.unit || '']), rep: (getActiveSession() || {}).repet, nb: (getActiveSession() || {}).nbBlocs }; } catch (e) { return null; } })(),
         speedChanges: (runData.speedLog || []).slice(0, 60),
         human: sess.free ? '' : capFirst(describeSessionHuman(Object.assign({}, sess, { chauffe: 0, recup: 0 }))),
         vmaTest: timerState.finished ? (vmaTestResult(sess, runData.track, timerState.stages) || undefined) : undefined,
@@ -16417,7 +16418,8 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
             <div style="display:flex;gap:2px">${zz.map(z => `<div style="${fx(z)};text-align:center;font-size:11px;font-weight:800;color:${z.c};line-height:1.25">${z.n}<br><span style="color:#e2e8f0">${Math.round(z.s / 60)}'</span><br><span style="color:#94a3b8;font-weight:700">${Math.round(z.s / tot * 100)} %</span></div>`).join('')}</div></div>`; }
         // Onglet segments : tableau avec filtres, tri et moyenne
         const showG = P.hasEle;
-        const canEdit = !item.live && hh.type !== 'exterieur' && (appData.history || []).some(x => x.id === item.id);
+        const canEdit = !item.live && (appData.history || []).some(x => x.id === item.id), canSpeed = hh.type !== 'exterieur';
+        const planRepSec = Math.round(plan0.fsec || 0), fastT = tMax || 0;
         const fastIdx = G.filter(g => !isWarm(g) && !isRec(g) && g.target > 0).map(g => R[g.a].seg).join('.');
         const kmAt = i => i > 0 ? R[i - 1].km : 0;
         // Cardio d'une récup : ce qui compte, c'est la baisse (pic en début de récup − cardio en fin de récup)
@@ -16425,7 +16427,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         const row = (n, g, st, cls, tgt, sub, skip) => { const k0 = kmAt(g.a), k1 = R[g.b].km;
           const hk = fracMode && (cls === 'f' || cls === 'w') ? 'max' : cls === 'r' && fracMode ? 'gain' : 'moy', hv = hk === 'max' ? (st.hrMax || 0) : hk === 'gain' ? (recGain(g) ?? 0) : (st.hr || 0);
           return `<tr data-hsf="${cls}"${sub ? ` data-sub="${sub}"` : ''}${skip ? ' data-skip="1"' : ''} data-hrk="${hk}" data-sec="${st.sec.toFixed(1)}" data-km="${st.km.toFixed(4)}" data-kmh="${(st.kmh || 0).toFixed(2)}" data-vap="${(st.vap || 0).toFixed(2)}" data-hr="${hv}" data-g="${(st.g || 0).toFixed(2)}" data-k0="${k0.toFixed(3)}" style="border-top:1px solid #1e293b${cls === 'k' || cls === 'p' ? ';display:none' : ''}">
-            <td style="padding:6px 3px 6px 0;color:#e2e8f0;font-weight:700;line-height:1.2">${canEdit && (cls === 'f' || cls === 'r' || cls === 'w') ? `<button type="button" onclick="histSpeedEdit('${item.id}',${R[g.a].seg},'${cls}',${(st.kmh || 0).toFixed(1)},'${fastIdx}')" aria-label="Corriger la vitesse" style="float:right;margin-left:4px;border:none;background:transparent;font-size:13px;padding:0 2px">✏️</button>` : ''}${plEsc(n)}<span style="display:block;font-size:10px;font-weight:600;color:#64748b">${f2(k0)} → ${f2(k1)} km</span></td>
+            <td style="padding:6px 3px 6px 0;color:#e2e8f0;font-weight:700;line-height:1.2">${canEdit && (cls === 'f' || cls === 'r' || cls === 'w') ? `<button type="button" onclick="histSegEdit('${item.id}',${R[g.a].seg},'${cls}',${(st.kmh || 0).toFixed(1)},'${fastIdx}',${Math.round(st.sec)},${planRepSec},${fastT},${canSpeed ? 1 : 0},${skip ? 1 : 0})" aria-label="Corriger le segment" style="float:right;margin-left:4px;border:none;background:transparent;font-size:13px;padding:0 2px">✏️</button>` : ''}${plEsc(n)}<span style="display:block;font-size:10px;font-weight:600;color:#64748b">${f2(k0)} → ${f2(k1)} km</span></td>
             <td style="text-align:right;color:#cbd5e1">${f2(st.km)}</td><td style="text-align:right;color:#94a3b8">${mmss(st.sec)}</td>
             <td style="text-align:right;font-weight:800;color:${tgt && Math.abs(vOf(st) - tgt) > 0.6 ? '#fbbf24' : '#7dd3fc'}">${f1(st.kmh)}</td>${showVap ? `<td style="text-align:right;color:#c4b5fd">${f1(st.vap)}</td>` : ''}${showG ? `<td style="text-align:right;color:${rcSlopeColor(st.g)}">${pctG(st.g)}</td>` : ''}<td style="text-align:right;color:${hk === 'gain' ? '#34d399' : '#fda4af'}">${hk === 'gain' ? (hv ? `−${hv}` : '–') : hv || '–'}</td></tr>`.replace('<tr ', skip ? '<tr style="opacity:.45" ' : '<tr '); };
         let nF = 0, nR = 0;
@@ -16857,9 +16859,110 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         box.querySelectorAll('[data-httab]').forEach(b => { const on = b.dataset.httab === k; b.style.background = on ? '#a78bfa' : 'transparent'; b.style.color = on ? '#13092b' : '#94a3b8'; });
       });
     }
+    // ===== Correction d'un segment après la séance : type (rapide / récup), découpe, rattachement, vitesse =====
+    let hsE = null;
+    function histSegEdit(hid, segIdx, cls, cur, fastIdx, sec, repSec, fastT, canSpeed, skip) {
+      const h = (appData.history || []).find(x => x.id === hid); if (!h) return;
+      const rows = (h.track || []).filter(r => r[3] === segIdx), dur = rows.length ? Math.max(5, rows[rows.length - 1][0] - rows[0][0] + 5) : sec;
+      const isF = cls === 'f';
+      hsE = { hid, segIdx, cls, cur, fastIdx, dur, fastT, canSpeed, type: cls === 'w' ? 'w' : isF ? 'f' : 'r', split: 0, splitAt: repSec && repSec < dur - 10 ? repSec : Math.round(dur / 2 / 15) * 15, type2: isF ? 'r' : 'f', join: false };
+      let m = document.getElementById('hsEdit');
+      if (!m) { m = document.createElement('div'); m.id = 'hsEdit'; m.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(2,6,23,.8);display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(m); }
+      histSegEditRender();
+    }
+    function histSegEditRender() {
+      const m = document.getElementById('hsEdit'), E = hsE; if (!m || !E) return;
+      const mmss = v => `${Math.floor(v / 60)}'${String(Math.round(v % 60)).padStart(2, '0')}`;
+      const ch = (on, js, t) => `<button type="button" onclick="${js}" style="min-height:44px;border-radius:12px;font-size:13.5px;font-weight:800;${on ? 'background:#38bdf8;color:#04121f;border:none' : 'background:#0b1324;color:#cbd5e1;border:1px solid #334155'}">${t}</button>`;
+      const lab = t => `<span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.6px">${t}</span>`;
+      const typ = (k, on) => ch(on, `hsE.${k}=this.dataset.v;histSegEditRender()`, '');
+      const T = (k, v, t) => ch(E[k] === v, `hsE.${k}='${v}';histSegEditRender()`, t);
+      const nFast = String(E.fastIdx || '').split('.').filter(Boolean).length;
+      m.innerHTML = `<div style="width:100%;max-width:380px;max-height:92vh;overflow:auto;background:#0f172a;border:1px solid #334155;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;color:#f1f5f9">
+        <span style="font-size:17px;font-weight:800">✏️ Corriger ce segment <span style="font-size:13px;color:#94a3b8;font-weight:700">· ${mmss(E.dur)}</span></span>
+        ${E.cls === 'w' ? '' : `${lab('C\'était')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${T('type', 'f', '⚡ Du rapide')}${T('type', 'r', '😮‍💨 De la récup')}</div>`}
+        ${lab('✂️ Couper en deux')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${ch(!E.split, 'hsE.split=0;histSegEditRender()', 'Non')}${ch(!!E.split, 'hsE.split=1;hsE.join=false;histSegEditRender()', 'Oui')}</div>
+        ${E.split ? `<div style="display:flex;align-items:center;justify-content:center;gap:10px"><button type="button" onclick="hsE.splitAt=Math.max(15,hsE.splitAt-15);histSegEditRender()" style="width:46px;height:46px;border-radius:23px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:20px;font-weight:900">−</button>
+            <span style="font-size:13px;color:#94a3b8;text-align:center;line-height:1.2">1ʳᵉ partie<br><b style="font-size:24px;color:#fff">${mmss(E.splitAt)}</b></span>
+            <button type="button" onclick="hsE.splitAt=Math.min(hsE.dur-5,hsE.splitAt+15);histSegEditRender()" style="width:46px;height:46px;border-radius:23px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:20px;font-weight:900">+</button></div>
+          <span style="font-size:12.5px;color:#cbd5e1;text-align:center">puis ${mmss(Math.max(0, E.dur - E.splitAt))} de :</span>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${T('type2', 'f', '⚡ Rapide')}${T('type2', 'r', '😮‍💨 Récup')}</div>` : ''}
+        ${E.split ? '' : `<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:700">🔗 Rattacher au segment d'avant<input type="checkbox" class="sw" ${E.join ? 'checked' : ''} onchange="hsE.join=this.checked"></label>
+          <span style="font-size:11.5px;color:#64748b;margin-top:-8px">Ex. : 10 s notées à part qui font partie de la répétition précédente.</span>`}
+        ${E.canSpeed && !E.split ? `${lab('🏃 Vitesse réelle du tapis')}<div style="display:flex;align-items:center;gap:8px;justify-content:center"><button type="button" onclick="const i=document.getElementById('hsV');i.value=Math.max(3,(parseFloat(i.value)||0)-0.5).toFixed(1)" style="width:44px;height:44px;border-radius:22px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:20px;font-weight:900">−</button>
+          <input id="hsV" type="number" step="0.1" inputmode="decimal" value="${E.cur}" style="width:96px;height:48px;border-radius:12px;border:1px solid #334155;background:#020617;color:#fff;font-size:22px;font-weight:800;text-align:center"> <span style="font-weight:700;color:#94a3b8">km/h</span>
+          <button type="button" onclick="const i=document.getElementById('hsV');i.value=Math.min(25,(parseFloat(i.value)||0)+0.5).toFixed(1)" style="width:44px;height:44px;border-radius:22px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:20px;font-weight:900">+</button></div>
+          ${E.cls === 'f' && nFast > 1 ? `<label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700"><input id="hsAll" type="checkbox" class="sw"> Vitesse pour les ${nFast} répétitions rapides</label>` : ''}` : ''}
+        <span style="font-size:12px;color:#94a3b8">Cardio et vitesse sont recalculés depuis l'enregistrement, puis le récap et l'analyse du coach sont refaits.</span>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" onclick="document.getElementById('hsEdit').remove()" style="min-height:46px;border-radius:12px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;font-weight:800">Annuler</button>
+          <button type="button" onclick="histSegApply()" style="min-height:46px;border-radius:12px;border:none;background:#38bdf8;color:#04121f;font-weight:800">Enregistrer</button></div></div>`;
+      void typ;
+    }
+    function histSegApply() {
+      const E = hsE; if (!E) return;
+      const h = (appData.history || []).find(x => x.id === E.hid); if (!h || !Array.isArray(h.track)) return;
+      if (!Array.isArray(h.seg)) h.seg = [];
+      const segOf = i => h.seg.find(x => x.i === i);
+      const avgV = rows => { const v = rows.map(r => +r[2] || 0).filter(Boolean); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : 0; };
+      const fastT = +E.fastT || Math.max(0, ...h.seg.filter(x => x.target && !/chauff|calme|r[ée]cup/i.test(x.name || '')).map(x => +x.target || 0));
+      const setType = (sg, t, rows) => {
+        if (!sg || t === 'w') return;
+        if (t === 'r') { sg.name = 'Récup'; sg.target = avgV(rows) || sg.target || 0; sg.rec = 1; }
+        else { const tg = fastT || sg.target || avgV(rows); sg.target = tg; sg.name = formatSpeed(tg); delete sg.rec; }
+      };
+      let changes = [];
+      try { histSaveOrig(h); } catch (e) { }
+      const rows0 = h.track.filter(r => r[3] === E.segIdx);
+      if (!rows0.length) { showToast('Segment introuvable'); return; }
+      let sg = segOf(E.segIdx); if (!sg) { sg = { i: E.segIdx, name: '', target: 0 }; h.seg.push(sg); }
+      // vitesse (tapis)
+      const vi = document.getElementById('hsV'), v = vi ? parseFloat(String(vi.value).replace(',', '.')) : NaN;
+      if (E.canSpeed && !E.split && vi && Math.abs(v - E.cur) >= 0.05) {
+        if (!(v >= 3 && v <= 25)) { showToast('Vitesse entre 3 et 25 km/h'); return; }
+        const all = document.getElementById('hsAll') && document.getElementById('hsAll').checked, idx = all ? String(E.fastIdx).split('.').filter(Boolean).map(Number) : [E.segIdx];
+        h.track.forEach(r => { if (idx.includes(r[3])) r[2] = v; }); h.seg.forEach(x => { if (idx.includes(x.i)) { x.avgKmh = v; x.setKmh = v; } });
+        if (!Array.isArray(h.speedChanges)) h.speedChanges = []; h.speedChanges.push({ t: 0, name: 'correction après séance', from: null, to: v, next: idx.length - 1, edited: true });
+        changes.push(`vitesse ${String(v).replace('.', ',')} km/h`);
+      }
+      if (E.join) {
+        const k = h.track.indexOf(rows0[0]), prev = k > 0 ? h.track[k - 1][3] : null;
+        if (prev == null || prev === E.segIdx) { showToast('Pas de segment avant celui-ci'); return; }
+        rows0.forEach(r => { r[3] = prev; }); h.seg = h.seg.filter(x => x.i !== E.segIdx); changes.push('rattaché au segment d\'avant');
+      } else {
+        if (E.type !== E.cls && E.cls !== 'w') { setType(sg, E.type, rows0); changes.push(E.type === 'r' ? 'noté en récup' : 'noté en rapide'); }
+        if (E.split) {
+          const t0 = rows0[0][0], newI = Math.max(...h.seg.map(x => +x.i || 0), ...h.track.map(r => +r[3] || 0)) + 1;
+          const part2 = rows0.filter(r => r[0] - t0 >= E.splitAt), part1 = rows0.filter(r => r[0] - t0 < E.splitAt);
+          if (!part1.length || !part2.length) { showToast('Point de coupe hors du segment'); return; }
+          part2.forEach(r => { r[3] = newI; });
+          const s2 = { i: newI, name: '', target: 0 }; setType(s2, E.type2, part2); h.seg.push(s2);
+          h.seg.sort((a, b) => { const fa = h.track.findIndex(r => r[3] === a.i), fb = h.track.findIndex(r => r[3] === b.i); return (fa < 0 ? 1e9 : fa) - (fb < 0 ? 1e9 : fb); });
+          changes.push(`coupé à ${Math.floor(E.splitAt / 60)}'${String(E.splitAt % 60).padStart(2, '0')}`);
+        }
+      }
+      if (!changes.length) { document.getElementById('hsEdit').remove(); return; }
+      // distance, vitesse et VAP recalculées depuis l'enregistrement
+      try { if (h.type !== 'exterieur') { const km = h.track.reduce((a, r) => a + (r[2] || 0) * 5 / 3600, 0); h.km = Math.round(km * 100) / 100; h.summary = Object.assign({}, h.summary || {}, { distKm: h.km }); const min = +h.durationMin || h.track.length * 5 / 60; if (min > 1) h.summary.avgKmh = Math.round(h.km / (min / 60) * 10) / 10; }
+        const vs = trackChunkStats(h.track, { pente: parseFloat(h.pente) || 0 }); if (vs && vs.vap > 0) h.summary = Object.assign({}, h.summary || {}, { vapKmh: Math.round(vs.vap * 10) / 10 }); } catch (e) { }
+      // stats de chaque segment (durée, vitesse, cardio) recalculées depuis l'enregistrement
+      try { const first = i => h.track.findIndex(r => r[3] === i);
+        h.seg = h.seg.filter(x => first(x.i) >= 0).sort((a, b) => first(a.i) - first(b.i));
+        h.seg.forEach(x => { const rr = h.track.filter(r => r[3] === x.i), vv = rr.map(r => +r[2] || 0).filter(Boolean), hh = rr.map(r => +r[1] || 0).filter(Boolean);
+          x.sec = rr.length * 5; if (vv.length) x.avgKmh = Math.round(vv.reduce((a, b) => a + b, 0) / vv.length * 10) / 10;
+          if (hh.length) { x.avgHr = Math.round(hh.reduce((a, b) => a + b, 0) / hh.length); x.maxHr = Math.max(...hh); } else { delete x.avgHr; delete x.maxHr; } }); } catch (e) { }
+      h.segEdited = (h.segEdited || 0) + 1; delete h.analysis;
+      saveAppData(); document.getElementById('hsEdit').remove();
+      const sc = document.querySelector('#historyModal .overflow-y-auto'), top = sc ? sc.scrollTop : 0;
+      try { updateHistoryTable(); } catch (e) { }
+      { const dd = document.getElementById('detail_' + E.hid); if (dd) dd.classList.remove('hidden'); try { setHistTab('', 'seg'); } catch (e) { } if (sc) sc.scrollTop = top; }
+      showToast(`✓ Segment corrigé : ${changes.join(', ')}`);
+      // l'analyse du coach est relancée avec les segments corrigés
+      if (getGeminiKey()) setTimeout(() => { try { histReanalyze(E.hid); } catch (e) { } }, 600);
+      else showToast('Ajoute ta clé Gemini pour relancer l\'analyse du coach');
+    }
     function histSpeedEdit(hid, segIdx, cls, cur, fastIdx) {
       let m = document.getElementById('hsEdit');
-      if (!m) { m = document.createElement('div'); m.id = 'hsEdit'; m.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(2,6,23,.8);display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(m); }
+      if (!m) { m = document.createElement('div'); m.id = 'hsEdit'; m.style.cssText = 'position:fixed;inset:0;z-index:300;background:rgba(2,6,23,.8);display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(m); }
       const nFast = String(fastIdx || '').split('.').filter(Boolean).length;
       m.innerHTML = `<div style="width:100%;max-width:360px;background:#0f172a;border:1px solid #334155;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;color:#f1f5f9">
         <span style="font-size:17px;font-weight:800">✏️ Vitesse réelle du tapis</span>
@@ -17809,7 +17912,17 @@ Réponds uniquement en JSON : {"verdict":"maintenue|modifiee|annulee","resume":"
       copy.recupBloc = Math.max(0, num(s.recupBloc, base.recupBloc || 0));
       copy.vitRecupBloc = Math.max(1, num(s.vitRecupBloc, base.vitRecupBloc || 6));
       if (base.type !== 'exterieur') copy.pente = Math.max(0, num(s.pente, base.pente));
-      const segs = (s.segments || []).map(x => ({ speed: num(x.vitesse ?? x.speed, 0), duration: round2(num(x.duree_min ?? x.duration, 0)), unit: 'min' })).filter(x => x.speed > 0 && x.duration > 0);
+      let segs = (s.segments || []).map(x => ({ speed: num(x.vitesse ?? x.speed, 0), duration: round2(num(x.duree_min ?? x.duration, 0)), unit: 'min' })).filter(x => x.speed > 0 && x.duration > 0);
+      // Une proposition sans récup alors que la séance en avait (oubli de l'IA) : on remet les récups d'origine
+      try {
+        const bp = (base.pyramide || []).filter(q => +q.speed > 0), bs = bp.map(q => +q.speed), bmx = Math.max(...bs), bmn = Math.min(...bs), ns = segs.map(q => q.speed);
+        if (segs.length && bp.length >= 2 && bmx - bmn >= 1.5 && !(Math.max(...ns) - Math.min(...ns) >= 1.5)) {
+          const isRecB = q => +q.speed <= bmn + (bmx - bmn) * 0.4, nFastB = bp.filter(q => !isRecB(q)).length;
+          if (segs.length === nFastB) { let k = 0; segs = bp.map(q => isRecB(q) ? Object.assign({}, q) : segs[k++]); }
+          else segs = segs.concat(bp.filter(isRecB).map(q => Object.assign({}, q)));
+          console.warn('proposition sans récup : récups d\'origine conservées');
+        }
+      } catch (e) { }
       if (segs.length) copy.pyramide = segs;
       recMinFix(copy);
       return copy;
