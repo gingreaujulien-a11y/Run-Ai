@@ -16860,6 +16860,16 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         box.querySelectorAll('[data-httab]').forEach(b => { const on = b.dataset.httab === k; b.style.background = on ? '#a78bfa' : 'transparent'; b.style.color = on ? '#13092b' : '#94a3b8'; });
       });
     }
+    // Après une correction : on redessine tous les endroits où la séance est affichée (accueil, planning), onglet Segments gardé
+    function histRefreshViews(hid) {
+      appData.histTab = 'seg';
+      const keep = [...document.querySelectorAll('.overflow-y-auto, .overflow-auto, main, #homeScroll')].map(el => [el, el.scrollTop]), wy = window.scrollY;
+      try { updateHistoryTable(); } catch (e) { }
+      try { renderHomeLastRun(); } catch (e) { }
+      { const dd = document.getElementById('detail_' + hid); if (dd) dd.classList.remove('hidden'); }
+      try { setHistTab('', 'seg'); } catch (e) { }
+      keep.forEach(([el, t]) => { try { el.scrollTop = t; } catch (e) { } }); try { window.scrollTo(0, wy); } catch (e) { }
+    }
     // ===== Correction d'un segment après la séance : type (rapide / récup), découpe, rattachement, vitesse =====
     let hsE = null;
     function histSegEdit(hid, segIdx, cls, cur, fastIdx, sec, repSec, fastT, canSpeed, skip) {
@@ -16953,9 +16963,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
           if (hh.length) { x.avgHr = Math.round(hh.reduce((a, b) => a + b, 0) / hh.length); x.maxHr = Math.max(...hh); } else { delete x.avgHr; delete x.maxHr; } }); } catch (e) { }
       h.segEdited = (h.segEdited || 0) + 1; h.segStale = 1;
       saveAppData(); document.getElementById('hsEdit').remove();
-      const sc = document.querySelector('#historyModal .overflow-y-auto'), top = sc ? sc.scrollTop : 0;
-      try { updateHistoryTable(); } catch (e) { }
-      { const dd = document.getElementById('detail_' + E.hid); if (dd) dd.classList.remove('hidden'); try { setHistTab('', 'seg'); } catch (e) { } if (sc) sc.scrollTop = top; }
+      histRefreshViews(E.hid);
       showToast(`✓ Segment corrigé : ${changes.join(', ')}`);
     }
     function histSpeedEdit(hid, segIdx, cls, cur, fastIdx) {
@@ -16991,9 +16999,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
       if (!Array.isArray(h.speedChanges)) h.speedChanges = [];
       h.speedChanges.push({ t: 0, name: 'correction après séance', from: null, to: v, next: idx.length - 1, edited: true });
       saveAppData(); document.getElementById('hsEdit').remove();
-      const sc = document.querySelector('#historyModal .overflow-y-auto'), top = sc ? sc.scrollTop : 0;
-      updateHistoryTable();
-      { const dd = document.getElementById('detail_' + hid); if (dd) dd.classList.remove('hidden'); setHistTab('', 'seg'); if (sc) sc.scrollTop = top; }
+      histRefreshViews(hid);
       showToast(`✓ Vitesse corrigée : ${String(v).replace('.', ',')} km/h${idx.length > 1 ? ` sur ${idx.length} répétitions` : ''}`);
     }
     function histSegFilter(uid, f, sub) {
@@ -22366,7 +22372,7 @@ Réponds uniquement en JSON : {"reponse":"…","action":{"type":"aucune","cible"
       const feelAsk = !h.feeling ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:13px;font-weight:800;color:#fde68a">Ton ressenti ?</span>${[['green', '😌 Facile'], ['yellow', '😊 Équilibré'], ['orange', '😤 Exigeant'], ['red', '😫 Trop dur']].map(([k, l]) => `<button type="button" onclick="setLateFeeling('${h.id}','${k}')" style="min-height:38px;padding:0 12px;border-radius:12px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-weight:800;font-size:14px">${l}</button>`).join('')}</div>` : '';
       const stats = [`${Math.round(+h.durationMin || 0)} min`, histKm(h) > 0 ? `${histKm(h).toFixed(1).replace('.', ',')} km` : '', sm.avgKmh ? `${String(sm.avgKmh).replace('.', ',')} km/h` : '', sm.hrAvg ? `❤️ ${sm.hrAvg}` : ''].filter(Boolean).join(' · ');
       let ana = ''; try { ana = h.analysis ? analysisPlain(h.analysis).replace(/\s+/g, ' ').slice(0, 160) : ''; } catch (e) { }
-      { const key = [h.id, h.feeling, (h.analysis || '').length, h.hrFix || '', (h.track || []).length, (h.note || '').length].join('|'), w = document.getElementById('hlrWhen');
+      { const key = [h.id, h.feeling, (h.analysis || '').length, h.hrFix || '', (h.track || []).length, (h.note || '').length, h.segEdited || 0, h.segStale || 0, (h.speedChanges || []).length].join('|'), w = document.getElementById('hlrWhen');
         if (box.dataset.k === key && w) return;
         box.dataset.k = key; }
       box.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:22px;background:linear-gradient(180deg,#0d2a22 0%,#0b1a17 100%);border:1px solid rgba(52,211,153,.45)">
