@@ -14928,7 +14928,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
       genOvOpen('🧠 Analyse de la séance'); genOvStep(0, 0.97, 30, 'Le coach analyse ta séance…'); let ok = false;
       try {
         const res = tagAnalysis(await geminiText([{ text: histAnaPrompt(h, h.feeling, String(h.note || '').trim(), 0) }], { tier: 'full', json: true }));
-        h.analysis = res; try { const hs = hrShotFrom(res); if (hs) h.hrShot = hs; } catch (e) { }
+        h.analysis = res; delete h.segStale; try { const hs = hrShotFrom(res); if (hs) h.hrShot = hs; } catch (e) { }
         appData.histTab = 'coach'; saveAppData(); ok = true;
         try { updateHistoryTable(); } catch (e) { } try { renderHomeLastRun(); } catch (e) { }
         showToast('✓ Nouvelle analyse prête');
@@ -16440,7 +16440,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         const flt = [['all', 'Tous'], ['f', 'Rapides'], ['r', 'Récup'], ['k', 'Km'], ['p', 'Profil']].filter(([f]) => f === 'all' || f === 'k' || (f === 'p' ? !!profRows : f === 'f' ? G.some(g => !isWarm(g) && !isRec(g)) : G.some(isRec)));
         const btn = (attr, f, l, on, js) => `<button type="button" ${attr}="${uid}" data-f="${f}" onclick="${js}" style="min-height:36px;border-radius:10px;font-size:13px;font-weight:800;${on ? 'background:#38bdf8;color:#04121f;border:1px solid #38bdf8' : 'background:#0f172a;color:#94a3b8;border:1px solid #1e293b'}">${l}</button>`;
         const th = (k, l, al) => `<th onclick="histSegSort('${uid}','${k}')" data-sk="${k}" style="text-align:${al || 'right'};padding:6px 0;cursor:pointer;white-space:nowrap">${l}</th>`;
-        segTab = `<div style="display:flex;flex-direction:column;gap:8px">
+        segTab = `<div style="display:flex;flex-direction:column;gap:8px">${hh.segStale ? `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);font-size:13px;color:#fde68a;line-height:1.35"><span style="font-size:20px">⚠️</span><span style="flex:1"><b>Segments modifiés.</b> Le récap est à jour ; pense à relancer l'analyse du coach.</span><button type="button" onclick="setHistTab('','coach')" style="min-height:40px;padding:0 10px;border-radius:10px;border:none;background:#fbbf24;color:#1a1204;font-weight:900;font-size:12.5px;white-space:nowrap">🧠 Analyse</button></div>` : ''}
           <div style="display:grid;grid-template-columns:repeat(${flt.length},minmax(0,1fr));gap:4px">${flt.map(([f, l], i) => btn('data-hsb', f, l, !i, `histSegFilter('${uid}','${f}')`)).join('')}</div>
           ${profRows ? `<div data-hssub="${uid}" style="display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">${[['', 'Tout'], ['up', '⬈ Montées'], ['flat', '➡ Plat'], ['down', '⬊ Descentes']].map(([f, l], i) => btn('data-hssb', f, l, !i, `histSegFilter('${uid}','p','${f}')`)).join('')}</div>` : ''}
           <div style="max-height:380px;overflow:auto;${card};padding:4px 8px"><table id="${uid}" style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr style="font-size:10px;color:#64748b;text-transform:uppercase">${th('k0', 'Segment ↕', 'left')}${th('km', 'Dist')}${th('sec', 'Durée')}${th('kmh', 'km/h')}${showVap ? th('vap', 'VAP') : ''}${showG ? th('g', 'Pente') : ''}${th('hr', fracMode ? 'FC max' : 'FC').replace('<th ', `<th data-hrth="${uid}" data-fm="${fracMode ? 1 : 0}" `)}</tr></thead>
@@ -16464,6 +16464,7 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
           ? (void icons, `<div style="padding:12px;border-radius:16px;background:linear-gradient(180deg,rgba(88,28,135,.28),rgba(15,23,42,.6));border:1px solid rgba(147,51,234,.35)">${analysisHtml(item.analysis)}</div>`)
           : `<div style="padding:12px;border-radius:14px;background:rgba(88,28,135,.25);border:1px solid rgba(147,51,234,.35);color:#e2e8f0">${analysisHtml(item.analysis)}</div>`;
       } else coachTab = `<div style="font-size:13px;color:#94a3b8;padding:6px 2px">Pas encore d'analyse du coach pour cette séance.</div>`;
+      if (hh.segStale && !item.live) coachTab = `<div style="padding:10px 12px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);font-size:13px;color:#fde68a;line-height:1.35">⚠️ <b>Segments modifiés depuis cette analyse.</b> Appuie sur « Relancer l'analyse » en bas pour qu'elle en tienne compte.</div>` + coachTab;
       coachTab += `<button onclick="openHistChat('${item.id}')" style="min-height:46px;border-radius:12px;border:none;background:#8b5cf6;color:#fff;font-weight:800;font-size:14px">💬 Discuter de cette séance avec le coach</button>
         <button onclick="histReanalyze('${item.id}')" style="min-height:44px;border-radius:12px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.5);color:#c4b5fd;font-weight:800;font-size:14px">🧠 ${item.analysis ? "Relancer l'analyse" : 'Analyser la séance'}</button>`;
       const gpsPts = item.live ? (runData.gpsPath || []) : (hh.gps || []);
@@ -16950,15 +16951,12 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         h.seg.forEach(x => { const rr = h.track.filter(r => r[3] === x.i), vv = rr.map(r => +r[2] || 0).filter(Boolean), hh = rr.map(r => +r[1] || 0).filter(Boolean);
           x.sec = rr.length * 5; if (vv.length) x.avgKmh = Math.round(vv.reduce((a, b) => a + b, 0) / vv.length * 10) / 10;
           if (hh.length) { x.avgHr = Math.round(hh.reduce((a, b) => a + b, 0) / hh.length); x.maxHr = Math.max(...hh); } else { delete x.avgHr; delete x.maxHr; } }); } catch (e) { }
-      h.segEdited = (h.segEdited || 0) + 1; delete h.analysis;
+      h.segEdited = (h.segEdited || 0) + 1; h.segStale = 1;
       saveAppData(); document.getElementById('hsEdit').remove();
       const sc = document.querySelector('#historyModal .overflow-y-auto'), top = sc ? sc.scrollTop : 0;
       try { updateHistoryTable(); } catch (e) { }
       { const dd = document.getElementById('detail_' + E.hid); if (dd) dd.classList.remove('hidden'); try { setHistTab('', 'seg'); } catch (e) { } if (sc) sc.scrollTop = top; }
       showToast(`✓ Segment corrigé : ${changes.join(', ')}`);
-      // l'analyse du coach est relancée avec les segments corrigés
-      if (getGeminiKey()) setTimeout(() => { try { histReanalyze(E.hid); } catch (e) { } }, 600);
-      else showToast('Ajoute ta clé Gemini pour relancer l\'analyse du coach');
     }
     function histSpeedEdit(hid, segIdx, cls, cur, fastIdx) {
       let m = document.getElementById('hsEdit');
