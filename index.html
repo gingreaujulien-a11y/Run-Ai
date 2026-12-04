@@ -123,6 +123,9 @@
     body.pocket #spBar { display: none !important; }
     body.yt-play #circleZone, body.yt-play #stageInfoLine { display: none !important; }
     body.yt-play #ytBox { margin-bottom: auto !important; }
+    body.started #mainToggleIcon svg, body.started #mainToggleIcon img { width: 40px !important; height: 40px !important; }
+    body.started #btnCtlStop svg, body.started #btnCtlMic svg { width: 40px; height: 40px; }
+    body.started #btnCtlMusic { font-size: 36px !important; }
     body.yt-play #mainArea { justify-content: flex-start !important; }
     #arCmp.ar-full { position: fixed; inset: 0; z-index: 98; background: #050a16; padding: 8px; }
     #arCmp.ar-full #arCmpMap { height: calc(100vh - 70px) !important; }
@@ -2289,13 +2292,11 @@
       return Math.max(5, Math.round(v * 2) / 2);
     }
     // Pente de l'échauffement / retour au calme sur tapis : 1 % par défaut (ou celle choisie par le coureur), jamais plus que la séance
-    function warmPente(sess) { const r = runnerProfile(), wp = r.warmPente != null ? +r.warmPente : 1; return Math.max(0, Math.min(parseFloat(sess && sess.pente) || 0, wp)); }
+    function warmPente(sess) { return Math.max(0, parseFloat(sess && sess.pente) || 0); } // échauffement et retour au calme : même pente que la séance
     const RUN_MIN_KMH = 8; // en dessous, on ne court plus : on marche
     // Pente de l'échauffement : baissée si elle obligerait à courir sous 8 km/h pour le même effort
     function warmPenteFor(which, sess) {
-      let p = warmPente(sess); const v = easyStageVap(which, sess);
-      while (p > 0 && speedOnGrade(v, treadmillGrade(p)) < RUN_MIN_KMH - 0.01) p = Math.max(0, Math.round((p - 0.5) * 2) / 2);
-      return p;
+      return warmPente(sess);
     }
     function easyStageSpeed(which, sess) {
       const v = easyStageVap(which, sess);
@@ -2595,6 +2596,11 @@
         const pOn = (sess.free && sess.type === 'tapis') || wOn;
         if (pr) { const was = pr.style.display !== 'none'; pr.classList.toggle('hidden', !pOn); if (lcHide) { } pr.style.display = pOn ? 'flex' : 'none'; if (was !== pOn) setTimeout(() => fitCircle(true), 0); }
         if (wOn) { const pl = document.getElementById('freePenteLbl'); if (pl) pl.innerHTML = `<b>${String(stagePente(curStage, sess)).replace('.', ',')} %</b>`; } }
+      { const ids = ['lcSpd', 'freePenteRow', 'lcTime'], lc = document.getElementById('liveCtl');
+        const av = ids.filter(id => { const e = document.getElementById(id); return e && e.style.display !== 'none' && !e.classList.contains('hidden'); });
+        window.__lcRows = av;
+        if (av.length > 1) { if (!av.includes(lcSel)) lcSel = av[0]; av.forEach(id => { const e = document.getElementById(id); if (e && id !== lcSel) e.style.display = 'none'; }); }
+        if (lc && lc.dataset.n !== String(av.length > 1 ? lcSel : av.length)) { lc.dataset.n = String(av.length > 1 ? lcSel : av.length); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); } }
       { const was = document.body.classList.contains('free-ctl'), now2 = !!(fsc && !fsc.classList.contains('hidden'));
         document.body.classList.toggle('free-ctl', now2); if (was !== now2) setTimeout(() => fitCircle(true), 30); }
       { const sl = document.getElementById('freeSpeedLbl');
@@ -2630,7 +2636,7 @@
         // Tapis : la vitesse est entre les boutons − et + ; le cercle affiche le temps restant du segment
         // (ou de la séance si le haut de l'écran affiche déjà le segment)
         const spRow = tapRun && curStage && !curStage.isFree;
-        { const l = document.getElementById('lcSpdL'); if (l) { const mod = curStage && curStage.plannedSpeed !== undefined && +curStage.plannedSpeed !== +curStage.speed; const h = `<b${mod ? ' style="color:#fcd34d"' : ''}>${txt}</b>`; if (l.innerHTML !== h) l.innerHTML = h; } }
+        { const l = document.getElementById('lcSpdL'); if (l) { const mod = curStage && curStage.plannedSpeed !== undefined && +curStage.plannedSpeed !== +curStage.speed; const h = `<b${mod ? ' style="color:#fcd34d"' : ''}>${txt}</b><span style="font-size:.45em;font-weight:800;color:#94a3b8;margin-left:4px">km/h</span>`; if (l.innerHTML !== h) l.innerHTML = h; } }
         if (spRow && !showHr) { const ms = displayMode === 'stage' ? timerState.totalRemainingMs : timerState.stageRemainingMs; txt = formatMMSS(Math.max(0, Math.ceil((ms || 0) / 1000))); }
         let cInfo = null; if (!circleModes().includes(circleMode)) circleMode = 'main';
         if (circleMode !== 'main' && timerState.sessionStarted) { cInfo = dispInfo(circleMode); txt = cInfo.txt; }
@@ -4296,11 +4302,10 @@
     function pickNoRepeat(kind, depth = 0) {
       const all = phraseList(kind);
       if (kind === 'warmEnd') return all[0] || '';
-      const arr = all.filter(x => phraseUsedCount(x) < 2);
-      if (!arr.length) {
-        if (depth === 0) for (const k of (PICK_FALLBACK[kind] || [])) { const x = pickNoRepeat(k, 1); if (x) return x; }
-        return '';
-      }
+      let arr = all.filter(x => phraseUsedCount(x) < 1);
+      if (!arr.length && depth === 0) for (const k of (PICK_FALLBACK[kind] || [])) { const x = pickNoRepeat(k, 1); if (x) return x; }
+      if (!arr.length && depth === 0) arr = all.filter(x => phraseUsedCount(x) < 2 && !(phraseUse.get(x) || []).some(t => Math.abs(t - (pickAtSec !== null ? pickAtSec : sessElapsedSec())) < 600));
+      if (!arr.length) return '';
       const choice0 = pickNoRepeatRaw(kind, arr);
       if (choice0) notePhraseUse(choice0);
       return choice0;
@@ -4923,6 +4928,8 @@
         if (timerState.sessionStarted) handleSessionCompletion();
         return;
       }
+      try { const S = timerState.stages, c = S[timerState.currentStageIndex], el = c ? Math.round(c.durationSec - timerState.stageRemainingMs / 1000) : 0; if (timerState.sessionStarted && c) { if (!Array.isArray(runData.speedLog)) runData.speedLog = [];
+        runData.speedLog.push({ t: Math.round((timerState.totalSessionMs - timerState.totalRemainingMs) / 1000), i: next, extra: true, name: `segment « ${stageTopLabel(c)} » passé après ${el} s sur ${c.durationSec} s prévues` }); } } catch (e) { }
       cancelSpeech();
       goToStage(next);
       if ('vibrate' in navigator) navigator.vibrate(60);
@@ -4936,6 +4943,8 @@
     function skipToPrevStage() {
       if (timerState.finished || !timerState.stages.length) return;
       const i = Math.max(0, timerState.currentStageIndex - 1);
+      try { const S = timerState.stages, c = S[timerState.currentStageIndex], el = c ? Math.round(c.durationSec - timerState.stageRemainingMs / 1000) : 0; if (!Array.isArray(runData.speedLog)) runData.speedLog = [];
+        runData.speedLog.push({ t: Math.round((timerState.totalSessionMs - timerState.totalRemainingMs) / 1000), i, extra: true, name: `retour au segment précédent (« ${stageTopLabel(S[i])} » refait) après ${el} s sur « ${stageTopLabel(c)} »` }); } catch (e) { }
       cancelSpeech();
       goToStage(i);
       if ('vibrate' in navigator) navigator.vibrate(60);
@@ -6788,6 +6797,7 @@ Réponds uniquement en JSON : {"resume":"1 phrase","besoins":{"kcal":2400,"gluci
       return {
         dist: best(h => histKm(h)),
         dur: best(h => +h.durationMin || 0),
+        v15s: best(h => trackBest(h, 15)), v30s: best(h => trackBest(h, 30)), v1: best(h => trackBest(h, 60)), v2: best(h => trackBest(h, 120)),
         v3: best(segBest(180)),
         v10: best(segBest(600)),
         eco: bestEco(H),
@@ -7193,6 +7203,7 @@ Donne 2 ou 3 axes de travail.`;
       const rec = [
         R0.dist ? row('🛣️', 'Plus longue distance', `${R0.dist.v.toFixed(1).replace('.', ',')} km`, R0.dist.iso) : '',
         R0.dur ? row('⏱️', 'Plus longue séance', formatMinSec(R0.dur.v).replace(/'\d+"$/, "'").replace(/"$/, ''), R0.dur.iso) : '',
+        ...[['v15s', '15 s'], ['v30s', '30 s'], ['v1', '1 min'], ['v2', '2 min']].map(([k, l]) => R0[k] ? row('💨', `Meilleure vitesse sur ${l}`, `${formatSpeed(R0[k].v).replace('.', ',')} km/h`, R0[k].iso) : ''),
         R0.v3 ? row('⚡', 'Meilleure vitesse tenue 3 min', `${formatSpeed(R0.v3.v).replace('.', ',')} km/h`, R0.v3.iso) : '',
         R0.v10 ? row('🔥', 'Meilleure vitesse tenue 10 min', `${formatSpeed(R0.v10.v).replace('.', ',')} km/h`, R0.v10.iso) : '',
         R0.eco ? row('❤️', `Meilleure économie cardio<small style="display:block">${formatSpeed(R0.eco.v.kmh).replace('.', ',')} km/h à ${R0.eco.v.hr} bpm${R0.eco.v.tap ? ' (tapis, cardio corrigé)' : ''}</small>`, `${(Math.round(R0.eco.v.e * 10) / 10).toFixed(1).replace('.', ',')}`, R0.eco.iso) : ''
@@ -7593,7 +7604,7 @@ Donne 2 ou 3 axes de travail.`;
       if (!s || s.free) return guideHtml(s, idx);
       const id = (pre || 'plv_') + (s.id || idx), part = p => { try { return guideHtml(s, idx, { part: p }); } catch (e) { return ''; } };
       return `<div id="${id}" style="display:flex;flex-direction:column;gap:8px">
-        <div class="hsub" style="margin:0">${[['recap', '📊 Récap']].concat(isSessionDone(s) ? [] : [['coach', '🧠 Coach']]).concat([['obj', '🎯 Objectif'], ['adapt', '⚖️ Adapter' + (sessPropCount(s) ? PROP_BADGE_N(sessPropCount(s)) : '')]]).map(([k, l], q) => `<button type="button" class="${q ? '' : 'on'}" onclick="plSessSub('${id}','${k}',this)">${l}</button>`).join('')}</div>
+        <div class="hsub" style="margin:0">${[['recap', '📊 Récap']].concat(isSessionDone(s) ? [] : [['coach', '🧠 Coach']]).concat([['adapt', '⚖️ Adapter' + (sessPropCount(s) ? PROP_BADGE_N(sessPropCount(s)) : '')]]).map(([k, l], q) => `<button type="button" class="${q ? '' : 'on'}" onclick="plSessSub('${id}','${k}',this)">${l}</button>`).join('')}</div>
         <div data-pv="recap">${homeSessTilesHtml(s)}</div>
         ${isSessionDone(s) ? '' : `<div data-pv="coach" style="display:none;flex-direction:column;gap:8px">${sessCoachPaneHtml(s)}</div>`}
         <div data-pv="obj" style="display:none;flex-direction:column;gap:8px">${part('obj')}</div>
@@ -12237,8 +12248,17 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       const cur = timerState.stages[timerState.currentStageIndex], T = cur ? hrTargetFor(cur) : null, avgM = hrBarMode === 'avg', ha = avgM ? hrSegAvg(20, 20) : null;
       const val = avgM && ha ? ha : hr, vc = avgM && ha ? (RC_HR_Z[Math.max(0, Math.min(4, zoneNum(ha) - 1))] || RC_HR_Z[z])[1] : c;
       let side = '';
-      const FS = T && avgM ? '2.5rem' : T ? '3.2rem' : '4rem';
+      const FS = T ? '3rem' : '4rem';
       if (T) {
+        // Au milieu : MAX ou MOY en gros, puis la comparaison ; cible moyenne = seulement le haut de la fourchette
+        const midCol = (lab, sym, col) => `<div style="display:flex;flex-direction:column;align-items:center;line-height:.9;flex:none"><span style="font-size:${FS};font-weight:900;color:#cbd5e1;letter-spacing:-.02em">${lab}</span><span style="font-size:${FS};font-weight:900;color:${col}">${sym}</span></div>`;
+        const big = (txt, col) => `<span style="font-size:${FS};font-weight:900;color:${col};letter-spacing:-.03em;line-height:.9;white-space:nowrap">${txt}</span>`;
+        if (avgM) { const s = val > T.hi ? '>' : val === T.hi ? '=' : '<', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
+          side = midCol('MOY', s, col) + big(T.hi, col); }
+        else { const mx = T.max || T.hi, s = val > mx ? '>' : val === mx ? '=' : '<', col = val > mx ? '#f87171' : '#34d399';
+          side = midCol('MAX', s, col) + big(mx, col); }
+      }
+      if (false) {
         const box = (txt, col, lab) => `<div style="display:flex;flex-direction:column;align-items:center;line-height:.95;min-width:0"><span style="font-size:${FS};font-weight:900;color:${col};letter-spacing:-.03em;white-space:nowrap">${txt}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px;white-space:nowrap">${lab}</span></div>`;
         const mid = (sym, col) => `<span style="font-size:calc(${FS} * 1.05);font-weight:900;color:${col};line-height:.95;flex:none">${sym}</span>`;
         if (avgM) { const s = val > T.hi ? '>' : val < T.lo ? '<' : '✓', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
@@ -12246,10 +12266,10 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
         else { const mx = T.max || T.hi, s = val > mx ? '>' : val === mx ? '=' : '<', col = val > mx ? '#f87171' : '#34d399';
           side = mid(s, col) + box(`${mx}`, col, 'max cible'); }
       }
-      const html = `<div style="display:flex;align-items:flex-start;justify-content:space-around;gap:6px"><div style="display:flex;flex-direction:column;align-items:center;line-height:.95"><span style="font-size:${FS};font-weight:900;color:${vc};letter-spacing:-.03em">${val}</span><span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-top:3px">${avgM ? (ha ? 'moy segment' : 'moy dans 20 s') : 'FC instant.'}</span></div>${side}</div>
-        <div style="position:relative;height:26px;margin-top:6px;border-radius:13px;background:${c};display:flex;align-items:center;justify-content:center">
-          <span style="font-size:15px;font-weight:900;color:#04121f">Z${z + 1}</span>
-          <div style="position:absolute;top:-4px;left:calc(${(pos * 100).toFixed(1)}% - 3px);width:6px;height:34px;border-radius:3px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.8)"></div></div>`;
+      const html = `<div style="display:flex;align-items:center;justify-content:space-around;gap:6px"><span style="font-size:${FS};font-weight:900;color:${vc};letter-spacing:-.03em;line-height:.9${avgM && !ha ? ';opacity:.5' : ''}">${val}</span>${side}</div>
+        <div style="position:relative;height:36px;margin-top:8px;border-radius:18px;background:${c};display:flex;align-items:center;justify-content:center">
+          <span style="font-size:22px;font-weight:900;color:#04121f">Z${z + 1}</span>
+          <div style="position:absolute;top:-4px;left:calc(${(pos * 100).toFixed(1)}% - 3px);width:6px;height:44px;border-radius:3px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.8)"></div></div>`;
       if (bar.dataset.h !== html) { bar.dataset.h = html; bar.innerHTML = html; }
     }
     function fmtDistSpeech(km) {
@@ -14902,6 +14922,21 @@ La note /10 dépend d'abord du chrono par rapport à la cible : plus rapide que 
       return `TYPE DE SÉANCE : ${sessionKind(lk || h).label.toLowerCase()}.
 `;
     }
+    function histRepFacts(h) {
+      try {
+        const seg = (h.seg || []).filter(x => x && x.sec > 0), sp = x => /chauff|calme/i.test(x.name || ''), rc = x => x.rec || /r[ée]cup/i.test(x.name || '');
+        const tg = seg.filter(x => !sp(x) && !rc(x) && x.target > 0).map(x => +x.target); if (!tg.length) return '';
+        const tMax = Math.max(...tg), slow = x => +x.avgKmh > 0 && +x.avgKmh < tMax - 2.5, fast = seg.filter(x => !sp(x) && !rc(x) && +x.target >= tMax - 0.5 && !slow(x)), recs = seg.filter(x => !sp(x) && (rc(x) || (+x.target > 0 && +x.target < tMax - 1.5) || (+x.target >= tMax - 0.5 && slow(x))));
+        const fastSec = fast.reduce((a, x) => a + (+x.sec || 0), 0), shortN = fast.filter(x => x.sec < 30).length, recSec = recs.reduce((a, x) => a + (+x.sec || 0), 0);
+        const L = h.linked && Array.isArray(h.linked.pyramide) ? h.linked : null; let plan = '';
+        if (L) { const Py = L.pyramide, mx = Math.max(...Py.map(q => +q.speed || 0)), fs = Py.filter(q => +q.speed >= mx - 0.5), mult = Math.max(1, parseInt(L.repet) || 1) * Math.max(1, parseInt(L.nbBlocs) || 1), sec = q => q && q.unit !== 'km' ? (+q.duration || 0) * 60 : 0;
+          const pf = fs.reduce((a, q) => a + sec(q), 0) * mult; if (pf > 0) plan = ` (prévu : ${fs.length * mult} répétitions, ${Math.round(pf / 60)} min en rapide)`; }
+        const mm = v => `${Math.floor(v / 60)} min ${String(Math.round(v % 60)).padStart(2, '0')}`;
+        return `Bilan des répétitions calculé par l'app (fait foi) : ${fast.filter(x => x.sec >= 30).length} répétitions rapides, ${mm(fastSec)} au total en rapide${plan} ; ${mm(recSec)} de récup.${shortN ? ` ${shortN} segment(s) rapide(s) de moins de 30 s : ce sont des passages éclair dus à la navigation manuelle (segment précédent / suivant), PAS des répétitions abandonnées.` : ''}${h.segEdited ? ' Le coureur a corrigé lui-même les segments après la séance (types rapide / récup, découpes) : cette liste de segments est la bonne.' : ''}
+Ne dis pas que la séance a été écourtée si le temps en rapide fait est au moins égal à celui prévu.
+`;
+      } catch (e) { return ''; }
+    }
     function histAnaPrompt(h, feelVal, note, nShots) {
       const others = (appData.history || []).filter(x => x.id !== h.id).slice(0, 6).map(x => `- ${x.date} ${x.sessionTitle} : ${x.details || ''} ; ${(+x.durationMin || 0).toFixed(0)} min ; ressenti ${feelTxt(x.feeling)}${x.note ? ` ; note « ${x.note} »` : ''}`).join('\n') || '- aucune';
       const next = appData.sessions.slice(0, 4).map(s => `- ${formatSessTitle(s)} : ${describeSessionProgram(s)}`).join('\n') || '- aucune';
@@ -14912,7 +14947,7 @@ Analyse cette séance déjà réalisée${nShots ? ' à partir des captures d\'é
 ${histKindPromptText(h)}${h.correction ? `CORRECTION DU COUREUR (prioritaire sur les données enregistrées, tiens-en compte partout) : ${h.correction}
 ` : ''}Séance : ${h.sessionTitle} le ${h.date} ; ${h.details || 'détail non précisé'} ; durée ${(+h.durationMin || 0).toFixed(0)} min${h.plannedMin ? ` (prévue ${h.plannedMin} min)` : ''}${h.endedEarly ? ' — arrêtée avant la fin' : ''} ; pente ${h.pente} % ; vitesses en km/h ; ressenti ${feelLbl}${note ? ` ; note : « ${note} »` : ''}${h.summary && summaryText(h.summary) ? ` ; capteurs : ${summaryText(h.summary)}` : ''}.
 ${speedLogText(h.speedChanges)}
-${zonesText()}
+${histRepFacts(h)}${zonesText()}
 ${h.seg && h.seg.length ? `Moyennes par segment (mesurées par l'app, avec la zone) :\n${segStatsTextZ(h.seg)}\n` : ''}${(() => { const hs = h.hrShot, sp = h.spShot; if (!hs && !sp) return ''; const z = hs && Array.isArray(hs.zones_min) && hs.zones_min.some(x => x > 0) ? ` ; minutes par zone Z1→Z5 : ${hs.zones_min.join(', ')}` : ''; return `Données lues sur la capture de la montre (fiables, à utiliser) :${hs && hs.fc_moy ? ` FC moyenne ${hs.fc_moy}` : ''}${hs && hs.fc_max ? ` ; FC max ${hs.fc_max}` : ''}${z}${sp && sp.moy ? ` ; vitesse moyenne ${sp.moy} km/h` : ''}${sp && sp.km ? ` ; distance ${sp.km} km` : ''}${sp && sp.dur ? ` ; durée ${sp.dur} min` : ''}.\n`; })()}${(() => { const tk = trackWithShot(h.track, h.hrShot); return `${trackInsights(tk) ? `Courbes : ${trackInsights(tk)}.\n` : ''}${trackSlicesText(tk) ? trackSlicesText(tk) + '\n' : ''}`; })()}${recentCapacityText(histISO(h))}
 Objectif : ${g.distanceKm || '?'} km en ${g.durationMin || '?'} min le ${g.date || '?'}.
 Records et progrès (calculés par l'app) : ${recordsText({ id: h.id, km: h.km, summary: h.summary, durationMin: h.durationMin, seg: h.seg }, (appData.history || []).filter(x => x.id !== h.id && (histISO(x) || '') <= (histISO(h) || '9')))}.
@@ -20454,7 +20489,8 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const t = radioSpoken(radio.items[radio.idx++]); radio.lastAt = (timerState.totalSessionMs || 0) - (timerState.totalRemainingMs || 0); radio.said++; radio.playing = true; radio.endAt = 0;
       radioPlay(t); if (radio.items.length - radio.idx < 2) radioPrepare(); else radioPrefetch(); newsCtlSync();
     }
-    let lcHide = false; try { lcHide = localStorage.getItem('tapis_lchide') === '1'; } catch (e) { }
+    let lcHide = false, lcSel = 'lcSpd'; try { lcSel = localStorage.getItem('tapis_lcsel') || 'lcSpd'; } catch (e) { }
+    function lcCycle() { const av = window.__lcRows || []; if (av.length < 2) return; lcSel = av[(av.indexOf(lcSel) + 1) % av.length]; try { localStorage.setItem('tapis_lcsel', lcSel); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); try { updateUIHeaderAndCircle(); } catch (e) { } newsCtlSync(); }
     function lcToggle() { lcHide = !lcHide; try { localStorage.setItem('tapis_lchide', lcHide ? '1' : '0'); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); try { updateUIHeaderAndCircle(); } catch (e) { } newsCtlSync(); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
     // Icônes pendant la séance (même ligne) : réglages du segment, news, livre audio, vidéo
     function newsCtlSync() {
@@ -20464,7 +20500,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const B = (js, ic, lab, bg, fg, bd) => `<button type="button" onclick="${js}" aria-label="${lab}" title="${lab}" style="flex:1;min-height:48px;border-radius:14px;font-size:24px;line-height:1;${bg ? `background:${bg};color:${fg};border:none` : `background:#0f172a;color:#e2e8f0;border:1px solid ${bd || '#334155'}`}">${ic}</button>`;
       const lcAvail = live && !!window.__lcAvail;
       const items = [];
-      if (lcAvail) items.push(B('lcToggle()', '🎚️', lcHide ? 'Afficher les réglages du segment' : 'Masquer les réglages du segment', lcHide ? '' : '#334155', '#fff', '#475569'));
+      if (lcAvail && (window.__lcRows || []).length > 1) { const nm = { lcSpd: 'vitesse', freePenteRow: 'pente', lcTime: 'durée' }; items.push(`<button type="button" onclick="lcCycle()" aria-label="Changer le réglage affiché (${nm[lcSel] || ''})" style="flex:1.6;min-height:48px;border-radius:14px;background:#334155;color:#fff;border:1px solid #475569;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:900;font-size:15px"><span style="font-size:24px;line-height:1">🎚️</span>Changer</button>`); }
       if (playing) { items.push(B('newsStop(false)', '⏹', 'Arrêter la news', '#a78bfa', '#160b2e')); items.push(B('newsStop(true)', '🔕', 'Plus de news pour cette séance', '', '', '#a78bfa')); }
       else if (manual) items.push(B('newsGo()', '📰', 'Lancer une news', '#a78bfa', '#160b2e'));
       if (live && window.__readGoOn) items.push(B('readManualGo()', '📖', 'Lancer le livre audio', '#38bdf8', '#04121f'));
@@ -20499,7 +20535,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       if (c.every < 0 || radio.sessOff) return; // lancement au bouton, ou news coupées pour cette séance
       if (radio.lastAt !== 1 && (c.every ? el - radio.lastAt < c.every * 60000 : Date.now() - (radio.endAt || 0) < 30000)) return;
       if (radio.idx >= radio.items.length) { if (radio.items.length - radio.idx < 2) radioPrepare(); return; }
-      if (cur.intensity === 'fast' || (!longRun && (remMs < 50000 || stageElMs < 15000))) return;
+      if (cur.intensity === 'fast' || (!longRun && (remMs < 50000 || stageElMs < (ph === 'main' ? 15000 : 45000)))) return;
       if (isSpeaking() || tl.active || preCd || (typeof vc !== 'undefined' && vc.mode !== 'idle') || (typeof extAsk !== 'undefined' && extAsk)) return;
       const t = radioSpoken(radio.items[radio.idx++]);
       radio.lastAt = el; radio.said++; radio.playing = true; radio.endAt = 0;
@@ -21207,7 +21243,9 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       if (!q) { showToast('Tape des mots-clés'); if (i) i.focus(); return; }
       if (!getGeminiKey()) { showToast('Clé Gemini nécessaire (Voix & réglages)'); return; }
       const c = ytCfg(), mx = +c.maxMin || 0; yt.searching = true; ytSet({ q });
-      const prompt = `Utilise la recherche Google pour trouver 12 vidéos YouTube différentes qui correspondent à : « ${q} ».${mx ? ` Elles seront enchaînées pendant ${mx} minutes au total : propose des durées variées (des courtes et des plus longues), aucune ne dépassant ${mx} minutes, et indique la durée exacte de chacune.` : ''} Privilégie des vidéos populaires et de bonne qualité, lisibles dans un lecteur intégré (pas de clips musicaux officiels bloqués, pas de directs).
+      const vl = c.vidLen || 'any', vlTxt = { short: ' Chaque vidéo doit durer MOINS de 5 minutes.', med: ' Chaque vidéo doit durer ENTRE 5 et 20 minutes.', long: ' Chaque vidéo doit durer PLUS de 20 minutes.' }[vl] || '';
+      const vlOk = m => !(+m > 0) || (vl === 'short' ? m <= 5.5 : vl === 'med' ? m >= 4.5 && m <= 21 : vl === 'long' ? m >= 19 : true);
+      const prompt = `Utilise la recherche Google pour trouver 12 vidéos YouTube différentes qui correspondent à : « ${q} ».${vlTxt}${mx ? ` Elles seront enchaînées pendant ${mx} minutes au total : propose des durées variées (des courtes et des plus longues), aucune ne dépassant ${mx} minutes, et indique la durée exacte de chacune.` : ''} Privilégie des vidéos populaires et de bonne qualité, lisibles dans un lecteur intégré (pas de clips musicaux officiels bloqués, pas de directs).
 Donne uniquement des vidéos qui existent vraiment, avec leur identifiant YouTube exact (les 11 caractères après « watch?v= »). N'invente jamais d'identifiant.
 Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre","min":durée en minutes}]`;
       let arr = [];
@@ -21217,7 +21255,7 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
         if (!Array.isArray(arr)) arr = [];
         (txt.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/g) || []).forEach(m => { const id = m.slice(-11); if (!arr.some(x => x && x.id === id)) arr.push({ id }); });
       } catch (e) { console.warn('yt search', e); }
-      arr = arr.filter(x => x && /^[\w-]{11}$/.test(String(x.id || ''))).filter(x => !mx || !(+x.min > mx + 1));
+      arr = arr.filter(x => x && /^[\w-]{11}$/.test(String(x.id || ''))).filter(x => !mx || !(+x.min > mx + 1)).filter(x => vlOk(+x.min));
       const ok = await Promise.all(arr.map(x => ytIdOk(x.id)));
       let good = arr.filter((x, k) => ok[k]).map(x => ({ id: x.id, t: String(x.title || '').slice(0, 90), min: +x.min || 0, auto: true }));
       // Durée max de l'ensemble : on garde les vidéos qui tiennent dans le total (vidéos manuelles comprises)
@@ -21481,7 +21519,9 @@ Réponds uniquement avec un tableau JSON : [{"id":"identifiant","title":"titre",
           <span style="font-size:11.5px;color:#64748b">Le coach choisit les vidéos tout seul et les enchaîne.</span>
           ${lab2('⏱️ Durée max de la playlist')}<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">${[[0, 'Sans'], [5, '5\''], [10, '10\''], [20, '20\''], [30, '30\''], [45, '45\''], [60, '60\'']].map(([v, l]) => ch((+yc.maxMin || 0) === v, `ytSet({maxMin:${v}})`, l)).join('')}</div>
           ${lab2('🏁 Démarrage de la vidéo')}<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px">${ch(!yc.start || yc.start === 'go', "ytSet({start:'go'})", '🏁 Au départ')}${ch(yc.start === 'warm', "ytSet({start:'warm'})", '🔥 Après échauff.')}${ch(yc.start === 'btn', "ytSet({start:'btn'})", '👆 Au bouton')}</div>
-          <span style="font-size:11.5px;color:#64748b">La vidéo s'arrête une fois ce temps écoulé.</span>
+          <span style="font-size:11.5px;color:#64748b">La lecture s'arrête une fois ce temps écoulé.</span>
+          ${lab2('🎞️ Durée voulue de chaque vidéo')}<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">${[['any', 'Peu importe'], ['short', '< 5\''], ['med', '5 à 20\''], ['long', '> 20\'']].map(([v, l]) => ch((yc.vidLen || 'any') === v, `ytSet({vidLen:'${v}'})`, l)).join('')}</div>
+          <span style="font-size:11.5px;color:#64748b">Utilisée pour la recherche par mots-clés : relance la recherche après l'avoir changée.</span>
           <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:14px;color:#e2e8f0;padding:6px 2px">📣 Garder toutes les annonces du coach<input type="checkbox" class="sw" ${yc.keepAnn === false ? '' : 'checked'} onchange="ytSet({keepAnn:this.checked})"></label>
           <span style="font-size:11.5px;color:#64748b;margin-top:-6px">Désactivé : seules les annonces essentielles (changements de segment…) coupent la vidéo.</span>
           ${ids.length ? `${lab2(`▶️ À la suite (${ids.length}${(() => { const m = ids.reduce((a, id) => a + (+info(id).min || 0), 0); return m ? ` · ${m} min` : ''; })()})`)}${list}` : ''}
@@ -22475,8 +22515,29 @@ Réponds uniquement en JSON : {"reponse":"…","action":{"type":"aucune","cible"
       saveAppData(); try { updateHistoryTable(); } catch (e) { } try { renderHome(); } catch (e) { }
       showToast("🔥 Échauffement course ajouté (avant la séance)");
     }
+    function sessNoRec(s) {
+      try { const P = s.pyramide || [], reps = +s.repet || 1, sp = P.map(q => +q.speed || 0), mx = Math.max(...sp, 0);
+        return reps > 1 && P.length && P.every(q => (+q.speed || 0) >= mx - 1) && !(+s.nbBlocs > 1 && +s.recupBloc > 0) ? reps : 0; } catch (e) { return 0; }
+    }
+    function sessNoRecHtml(s) {
+      const n = sessNoRec(s); if (!n || isSessionDone(s)) return '';
+      const v = formatSpeed(Math.max(8, Math.round(runnerEF() - 1))).replace('.', ',');
+      return `<div style="padding:12px;border-radius:14px;background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.6);color:#fed7aa;font-size:14px;line-height:1.4;margin-bottom:8px">⚠️ <b>Aucune récup entre les ${n} répétitions</b> : elles s'enchaînent sans pause.
+        <button type="button" onclick="event.stopPropagation();sessAddRec('${s.id}')" style="display:block;width:100%;margin-top:8px;min-height:46px;border-radius:12px;border:none;background:#fb923c;color:#1c0a02;font-weight:900;font-size:15px">+ Ajouter une récup de 2 min à ${v} km/h</button></div>`;
+    }
+    function sessAddRec(sid) {
+      const s = (appData.sessions || []).find(x => String(x.id) === String(sid)); if (!s || !Array.isArray(s.pyramide)) return;
+      s.pyramide.push({ speed: Math.max(8, Math.round(runnerEF() - 1)), duration: 2, unit: 'min' });
+      saveAppData();
+      try { if (getActiveSession() === s && !timerState.sessionStarted) reloadChrono(); } catch (e) { }
+      try { renderHome(); } catch (e) { } try { updateHistoryTable(); } catch (e) { }
+      showToast('✓ Récup de 2 min ajoutée après chaque répétition');
+    }
     function homeSessTilesHtml(sess) {
       if (!sess || sess.free) return '';
+      return sessNoRecHtml(sess) + homeSessTilesHtml0(sess);
+    }
+    function homeSessTilesHtml0(sess) {
       const G = gSegs(sess), k = guideKind(sess), T = Math.round(computeSessionTotalMin(sess)), D = computeSessionDistanceKm(sess), main = G.segs[0], kl = sessionKind(sess).label;
       void kl; const pBtn = preraceBtnHtml(sess), penteT = sess.type === 'tapis' ? sTile('⛰️', `${String(sess.pente || 0).replace('.', ',')} %`) : sess.route && +sess.route.totalKm > 0 ? sTile('⛰️', `${(Math.round((+sess.route.gainM || 0) / (+sess.route.totalKm * 1000) * 1000) / 10).toFixed(1).replace('.', ',')} %`) : '';
       { const TGc = sess.kind === 'course' ? sess.race : sess.kind === 'test' && !testIsVma(sess) ? sess.test : null;
@@ -22749,9 +22810,10 @@ Réponds uniquement en JSON : {"decision":"garder|adapter|remplacer","avis":"2 �
         let bar = document.getElementById('homeSessSubs'); if (!bar) { bar = document.createElement('div'); bar.id = 'homeSessSubs'; bar.className = 'hsub'; d.parentNode.insertBefore(bar, d); }
         const dc = appData.dayCheck && appData.dayCheck.sid === sess.id && appData.dayCheck.d === todayISO() ? appData.dayCheck : null, badge = sessPropCount(sess) ? PROP_BADGE_N(sessPropCount(sess)) : '';
         bar.style.display = inProg ? 'none' : 'flex';
-        bar.innerHTML = [['recap', '📊', 'Récap'], ['coach', '🧠', 'Coach'], ['media', '🎧', 'Médias'], ['obj', '🎯', 'Objectif'], ['adapt', '⚖️', 'Adapter']].map(([k, ic, l]) => `<button type="button" class="${homeSessSub === k ? 'on' : ''}" onclick="homeSessSub='${k}';homeSessTilesApply()" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:4px 0"><span style="font-size:19px;line-height:1">${ic}</span><span>${l}${k === 'adapt' ? badge : ''}</span></button>`).join('');
+        bar.innerHTML = [['recap', '📊', 'Récap'], ['coach', '🧠', 'Coach'], ['media', '🎧', 'Médias'], ['adapt', '⚖️', 'Adapter']].map(([k, ic, l]) => `<button type="button" class="${homeSessSub === k ? 'on' : ''}" onclick="homeSessSub='${k}';homeSessTilesApply()" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:4px 0"><span style="font-size:19px;line-height:1">${ic}</span><span>${l}${k === 'adapt' ? badge : ''}</span></button>`).join('');
         const hb = document.getElementById('homeGuideBody'), hg = document.getElementById('homeGuide');
         if (hb && !sess.free) hb.innerHTML = `<div data-hsp="coach">${sessCoachPaneHtml(sess)}</div><div data-hsp="media" id="homeMediaPane">${homeMediaPaneHtml()}</div><div data-hsp="obj">${guideHtml(sess, appData.activeSessionIndex, { part: 'obj' })}</div><div data-hsp="adapt" style="display:flex;flex-direction:column;gap:8px">${sessPropHtml(sess)}${sessAdviceHtml(sess)}${dayCheckHtml(sess)}${guideHtml(sess, appData.activeSessionIndex, { part: 'adapt' })}</div>`;
+        if (homeSessSub === 'obj') homeSessSub = 'recap';
         const sub = inProg ? 'recap' : homeSessSub;
         d.style.display = sub === 'recap' ? '' : 'none';
         if (hg) { hg.classList.toggle('hidden', !!(sub === 'recap' || sess.free)); }
