@@ -132,7 +132,6 @@
     #stopStats .ss-v { font-size: 30px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.05; }
     #stopStats .ss-l { font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; }
     body.rv-on:not(.lc-force) #liveCtl, body.rv-on:not(.lc-force) #freeSpeedCtl { display: none !important; }
-    #readViewBody span.rv-cur { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     #readViewBody .rv-w { color: #38bdf8; }
     body.started #mainToggleIcon svg, body.started #mainToggleIcon img { width: 40px !important; height: 40px !important; }
     body.started #btnCtlStop svg, body.started #btnCtlMic svg { width: 40px; height: 40px; }
@@ -20771,6 +20770,20 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       }
       sec._bk = key; sec._b = B; return B;
     }
+    let rvMeasure = null;
+    function rvPages(text, body, fs) {
+      const W = String(text || '').split(/\s+/).filter(Boolean); if (!W.length) return [{ a: 0, b: 0, w: [] }];
+      const width = Math.max(120, (body.clientWidth || 320) - 10), key = text.length + '|' + text.slice(0, 40) + '|' + fs + '|' + width;
+      if (rvPages.k === key) return rvPages.v;
+      if (!rvMeasure) rvMeasure = document.createElement('canvas').getContext('2d');
+      const cs = getComputedStyle(body); rvMeasure.font = `${cs.fontWeight || 700} ${fs}px ${cs.fontFamily || 'sans-serif'}`;
+      const sp = rvMeasure.measureText(' ').width, lines = []; let cur = [], cw = 0;
+      W.forEach((w, i) => { const ww = rvMeasure.measureText(w).width; if (cur.length && cw + sp + ww > width * 0.96) { lines.push(cur); cur = [i]; cw = ww; } else { cur.push(i); cw += (cur.length > 1 ? sp : 0) + ww; } });
+      if (cur.length) lines.push(cur);
+      const pages = []; for (let k = 0; k < lines.length; k += 3) { const L = lines.slice(k, k + 3).flat(); pages.push({ a: L[0], b: L[L.length - 1], w: W }); }
+      rvPages.k = key; rvPages.v = pages; return pages;
+    }
+    function rvPageHtml(pg, hi) { return pg.w.slice(pg.a, pg.b + 1).map((x, k) => k + pg.a === hi ? `<span class="rv-w">${plEsc(x)}</span>` : plEsc(x)).join(' '); }
     function readSents(t) { return String(t || '').replace(/\r/g, '').split(/(?<=[.!?…»])\s+|\n+/).map(x => x.trim()).filter(Boolean); }
     function readFont(d) { const c = readCfg(); if (!c) return; c.fontSize = Math.max(14, Math.min(40, (c.fontSize || 22) + d)); saveAppData(); const b = document.getElementById('readViewBody'); if (b) b.style.fontSize = c.fontSize + 'px'; rv.idx = -1; readViewUpdate(); }
     function readViewToggle(on) { const c = readCfg(); if (!c) return; c.show = !!on; saveAppData(); readViewUpdate(); showToast(on ? '📖 Texte affiché' : '📖 Texte masqué (réactivable dans 📖 Texte à écouter)'); }
@@ -20817,15 +20830,22 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
         const full = rvWord.t, ci = rvWord.c, sents = readSents(full); let off = 0, si = 0;
         for (let k = 0; k < sents.length; k++) { const p0 = full.indexOf(sents[k], off); if (p0 < 0) break; if (p0 <= ci) { si = k; off = p0; } else break; }
         const sent = sents[si] || full, wIdxChar = ci - off, words = sent.split(/(\s+)/);
-        const cpl = Math.max(12, Math.floor((body.clientWidth || 320) / ((c.fontSize || 22) * 0.56))), maxW = Math.max(6, Math.floor(cpl * 3 / 6.2));
-        let pos = 0, wi = 0; const W = []; words.forEach(x => { if (/\S/.test(x)) { if (pos <= wIdxChar) wi = W.length; W.push(x); } pos += x.length; });
-        const st0 = W.length > maxW ? Math.max(0, Math.min(W.length - maxW, wi - Math.floor(maxW / 3))) : 0;
-        const html = (st0 ? '… ' : '') + W.slice(st0, st0 + maxW).map((x, k) => k + st0 === wi ? `<span class="rv-w">${plEsc(x)}</span>` : plEsc(x)).join(' ') + (st0 + maxW < W.length ? ' …' : '');
+        let pos = 0, wi = 0, nW = 0; words.forEach(x => { if (/\S/.test(x)) { if (pos <= wIdxChar) wi = nW; nW++; } pos += x.length; });
+        const PG = rvPages(sent, body, c.fontSize || 22), pg = PG.find(q => wi >= q.a && wi <= q.b) || PG[PG.length - 1];
+        const html = rvPageHtml(pg, wi);
         const key2 = si + '|' + wi; if (rv.wkey !== key2 || !body.firstChild) { rv.wkey = key2; rv.idx = -2; body.innerHTML = `<span class="rv-cur">${html}</span>`; }
         return;
       }
       rv.wkey = '';
-      if (idx !== rv.idx || !body.firstChild) { rv.idx = idx; body.innerHTML = `<span class="rv-cur">${plEsc(rv.sents[idx] || '')}</span>`; body.scrollTop = 0; }
+      const sentTxt = rv.sents[idx] || '', PG = rvPages(sentTxt, body, c.fontSize || 22);
+      let fIn = 0;
+      if (SB) { const a = SB[idx], b2 = idx + 1 < SB.length ? SB[idx + 1] : (secA.dur || a + 10); fIn = b2 > a ? (tA - a) / (b2 - a) : 0; }
+      else { let a0 = 0; for (let i = 0; i < idx; i++) a0 += rv.w[i]; fIn = rv.w[idx] ? (f * rv.tot - a0) / rv.w[idx] : 0; }
+      fIn = Math.max(0, Math.min(0.999, fIn));
+      // page choisie selon la part de texte déjà lue (en nombre de lettres)
+      let pgI = 0; if (PG.length > 1) { const W = PG[0].w, tot = W.reduce((x, w) => x + w.length + 1, 0), tgt = fIn * tot; let acc2 = 0; for (let k = 0; k < PG.length; k++) { const len = W.slice(PG[k].a, PG[k].b + 1).reduce((x, w) => x + w.length + 1, 0); if (tgt < acc2 + len) { pgI = k; break; } acc2 += len; pgI = k; } }
+      const key3 = idx + '|' + pgI + '|' + PG.length;
+      if (key3 !== rv.pkey || idx !== rv.idx || !body.firstChild) { rv.idx = idx; rv.pkey = key3; body.innerHTML = `<span class="rv-cur">${rvPageHtml(PG[pgI], -1)}</span>`; body.scrollTop = 0; }
     }
     setInterval(() => { try { readViewUpdate(); } catch (e) { } }, 400);
     // Pendant la lecture, sauf si on a choisi de tout garder : seules les annonces indispensables passent
