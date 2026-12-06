@@ -123,6 +123,17 @@
     body.pocket #spBar { display: none !important; }
     body.yt-play #circleZone, body.yt-play #stageInfoLine { display: none !important; }
     body.yt-play #ytBox { margin-bottom: auto !important; }
+    body.started #btnCtlStop svg { width: 46px !important; height: 46px !important; }
+    #ctlRow > button { min-height: 64px; }
+    body.ctl-stopped #circleZone, body.ctl-stopped #hrZoneBar, body.ctl-stopped #liveCtl, body.ctl-stopped #liveActRow, body.ctl-stopped #segNavRow, body.ctl-stopped #segEtaLine, body.ctl-stopped #freeSpeedCtl, body.ctl-stopped #readView { display: none !important; }
+    body.ctl-stopped #stopStats { display: grid !important; }
+    body.ctl-stopped #mainArea { justify-content: flex-start !important; }
+    #stopStats .ss-t { border-radius: 14px; background: #0f172a; border: 1px solid #1e293b; padding: 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    #stopStats .ss-v { font-size: 30px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    #stopStats .ss-l { font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; }
+    body.rv-on:not(.lc-force) #liveCtl, body.rv-on:not(.lc-force) #freeSpeedCtl { display: none !important; }
+    #readViewBody span.rv-cur { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    #readViewBody .rv-w { color: #38bdf8; }
     body.started #mainToggleIcon svg, body.started #mainToggleIcon img { width: 40px !important; height: 40px !important; }
     body.started #btnCtlStop svg, body.started #btnCtlMic svg { width: 40px; height: 40px; }
     body.started #btnCtlMusic { font-size: 36px !important; }
@@ -499,6 +510,12 @@
     <!-- TEMPS RESTANT (APPUI : BASCULE SÉANCE / SEGMENT) -->
     <div id="topZone" class="text-center mb-3 w-full min-w-0" style="max-width:100%">
       <div id="stageInfoLine" style="max-width:100%" class="w-full text-6xl sm:text-7xl font-black text-sky-300 tracking-tight leading-none whitespace-nowrap overflow-hidden mb-2 hidden"></div>
+      <div id="segEtaLine" style="display:none;font-size:22px;font-weight:900;color:#f9a8d4;font-variant-numeric:tabular-nums;line-height:1.1;margin:0 0 4px"></div>
+      <div id="segNavRow" style="display:none;align-items:center;justify-content:center;gap:18px;margin:2px 0 2px">
+        <button type="button" onclick="skipToPrevStage()" aria-label="Segment précédent" class="cn-b" style="width:58px;height:58px"><svg width="52%" height="52%" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="3" height="14" rx="1"/><polygon points="20 5 9 12 20 19"/></svg></button>
+        <span style="font-size:15px;font-weight:900;color:#94a3b8;letter-spacing:2.5px;text-transform:uppercase;min-width:100px">Segment</span>
+        <button type="button" onclick="skipToNextStage()" aria-label="Segment suivant" class="cn-b" style="width:58px;height:58px"><svg width="52%" height="52%" viewBox="0 0 24 24" fill="currentColor"><polygon points="4 5 15 12 4 19"/><rect x="17" y="5" width="3" height="14" rx="1"/></svg></button>
+      </div>
       <button type="button" onclick="toggleDisplayMode()" title="Basculer temps restant séance / segment" class="block mx-auto focus:outline-none active:scale-95 transition">
         <div id="totalRemainingDisplay" style="font-variant-numeric: tabular-nums" class="text-6xl sm:text-7xl font-black tracking-tight text-white drop-shadow-[0_2px_14px_rgba(255,255,255,0.25)]">
           33:00
@@ -513,6 +530,7 @@
       </div>
     </div>
 
+    <div id="stopStats" style="display:none;width:100%;max-width:22rem;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px"></div>
     <!-- CHRONOMÈTRE CIRCULAIRE : UNIQUEMENT LE CHIFFRE GÉANT DE LA VITESSE -->
     <div id="circleZone" class="relative flex items-center justify-center my-2">
       <svg class="w-56 h-56 sm:w-60 sm:h-60 -rotate-90 transform" viewBox="0 0 100 100">
@@ -540,9 +558,10 @@
         <button type="button" onclick="readViewToggle(false)" aria-label="Masquer le texte" class="rv-b">✕</button>
       </div>
       <div id="readViewBody" class="custom-scroll"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-        <button type="button" onclick="readBack15()" aria-label="Revenir 15 secondes en arrière" class="rv-b" style="height:46px;font-size:16px">↺ 15 s</button>
-        <button type="button" id="rvPlayBtn" onclick="readUserToggle()" aria-label="Pause lecture" class="rv-b" style="height:46px;font-size:16px">⏸ Pause</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+        <button type="button" onclick="readBack15()" aria-label="Revenir 15 secondes en arrière" class="rv-b" style="height:56px;font-size:17px">↺ 15 s</button>
+        <button type="button" id="rvPlayBtn" onclick="readUserToggle()" aria-label="Pause lecture" class="rv-b" style="height:56px;display:flex;align-items:center;justify-content:center"></button>
+        <button type="button" onclick="readStopBtn()" aria-label="Arrêter la lecture" class="rv-b" style="height:56px;display:flex;align-items:center;justify-content:center;color:#fda4af"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button>
       </div>
     </div>
       <div id="circleNav" class="hidden" style="display:none;position:absolute;inset:0;align-items:center;justify-content:space-between;pointer-events:none">
@@ -577,11 +596,11 @@
     <div id="hrZoneBar" class="w-full max-w-xs mb-2 hidden" onpointerup="hrBarToggle(event)" style="cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;padding:4px 0"></div>
     <div id="liveActRow" class="w-full max-w-xs" style="display:none;gap:8px;margin:0 0 8px"></div>
     <div id="liveCtl" class="w-full max-w-xs" style="display:none;flex-direction:column;gap:8px;margin:2px 0 8px">
-      <div id="lcSpd" class="lc-row"><button type="button" class="lc-b" onclick="adjustFreeSpeed(-0.5)" aria-label="Vitesse moins">−</button><span id="lcSpdL" class="lc-l"></span><button type="button" class="lc-b" onclick="adjustFreeSpeed(0.5)" aria-label="Vitesse plus">+</button></div>
+      <div id="lcSpd" class="lc-row"><button type="button" class="lc-b" onclick="adjustFreeSpeed(-0.5)" aria-label="Vitesse moins"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></button><span id="lcSpdL" class="lc-l"></span><button type="button" class="lc-b" onclick="adjustFreeSpeed(0.5)" aria-label="Vitesse plus"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><line x1="12" y1="5" x2="12" y2="19"/></svg></button></div>
       <div id="freePenteRow" class="lc-row" style="display:none">
-        <button onclick="adjustFreePente(-0.5)" aria-label="Pente moins" class="lc-b">−</button>
+        <button onclick="adjustFreePente(-0.5)" aria-label="Pente moins" class="lc-b"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
         <span id="freePenteLbl" class="lc-l"></span>
-        <button onclick="adjustFreePente(0.5)" aria-label="Pente plus" class="lc-b">+</button>
+        <button onclick="adjustFreePente(0.5)" aria-label="Pente plus" class="lc-b"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/><line x1="12" y1="5" x2="12" y2="19"/></svg></button>
       </div>
       <div id="lcTime" class="lc-row"><button type="button" class="lc-b lc-t" onclick="adjStageTime(-15)" aria-label="15 secondes de moins">−15 s</button><span class="lc-l" id="lcTimeL"></span><button type="button" class="lc-b lc-t" onclick="adjStageTime(15)" aria-label="15 secondes de plus">+15 s</button></div>
     </div>
@@ -617,7 +636,8 @@
         <button id="btnCtlMic" aria-label="Parler au coach (appui long)" style="touch-action:none;-webkit-user-select:none;user-select:none" class="hidden py-4 rounded-2xl bg-purple-600/25 border border-purple-500/60 text-purple-100 active:scale-95 transition flex items-center justify-center">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
         </button>
-        <button id="btnCtlPocket" onclick="enterPocketMode()" aria-label="Mode poche" class="hidden rounded-2xl active:scale-95 transition flex items-center justify-center" style="background:rgba(99,102,241,.18);border:1px solid rgba(129,140,248,.6);color:#c7d2fe;font-size:24px">🌙</button>
+        <button id="btnCtlPocket" onclick="enterPocketMode()" aria-label="Mode poche" class="hidden rounded-2xl active:scale-95 transition flex items-center justify-center" style="background:rgba(99,102,241,.18);border:1px solid rgba(129,140,248,.6);color:#c7d2fe;font-size:30px;line-height:1;padding:0">🌙</button>
+        <button id="btnCtlLc" onclick="lcBtn()" aria-label="Changer le réglage affiché" class="hidden rounded-2xl active:scale-95 transition flex items-center justify-center" style="background:#334155;border:1px solid #475569;color:#fff;padding:0;line-height:1"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="21"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="18" y1="3" x2="18" y2="21"/><rect x="3.5" y="13" width="5" height="3.4" rx="1.2" fill="#38bdf8" stroke="#38bdf8"/><rect x="9.5" y="6" width="5" height="3.4" rx="1.2" fill="#38bdf8" stroke="#38bdf8"/><rect x="15.5" y="10" width="5" height="3.4" rx="1.2" fill="#38bdf8" stroke="#38bdf8"/></svg></button>
         <button id="btnCtlStop" onclick="ctlRight()" aria-label="Arrêter la séance" class="hidden py-4 rounded-2xl bg-rose-600 text-white shadow-lg shadow-rose-600/30 active:scale-95 transition flex items-center justify-center">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
         </button>
@@ -2503,7 +2523,7 @@
     function circleModes() {
       const s = getActiveSession() || {}, st = timerState.stages[timerState.currentStageIndex], spRow = s.type === 'tapis' && st && !st.isFree;
       if (s.free) return ['main', 'elapsed', 'dist', 'clock'];
-      return spRow ? ['main', 'total', 'eta', 'elapsed', 'dist', 'clock'] : ['main', 'segment', 'total', 'eta', 'elapsed', 'dist', 'clock'];
+      return spRow ? ['main', 'total', 'elapsed', 'dist', 'clock'] : ['main', 'segment', 'total', 'elapsed', 'dist', 'clock'];
     }
     function dispInfo(dm) {
       const hm = ms => ms >= 3600e3 ? `${Math.floor(ms / 3600e3)}:${formatMMSS(Math.floor((ms % 3600e3) / 1000))}` : formatMMSS(Math.floor(ms / 1000));
@@ -2591,7 +2611,12 @@
                     if (tOn) { const l = document.getElementById('lcTimeL'), w = isRecoveryStage(curStage) ? 'récup' : curStage.intensity === 'fast' ? 'rapide' : curStage.type === 'chauffe' ? 'échauffement' : curStage.type === 'recup' ? 'retour au calme' : 'segment';
             void w; if (l) l.innerHTML = `<b${curStage.plannedSec !== undefined && curStage.plannedSec !== curStage.durationSec ? ' style="color:#fcd34d"' : ''}>${formatMMSS(curStage.durationSec)}</b>`; }
           if (was !== on) setTimeout(() => fitCircle(true), 0); }
-        if (nav) { const was = nav.style.display !== 'none'; nav.style.display = navOn ? 'flex' : 'none'; nav.classList.toggle('hidden', !navOn); if (was !== navOn) setTimeout(() => fitCircle(true), 0); } }
+        if (nav) { nav.style.display = 'none'; nav.classList.add('hidden'); }
+        { const sn = document.getElementById('segNavRow'), se = document.getElementById('segEtaLine');
+          if (sn) { const was = sn.style.display !== 'none'; sn.style.display = navOn ? 'flex' : 'none'; if (was !== navOn) setTimeout(() => fitCircle(true), 0); }
+          if (se) { const on2 = live && !sess.free; let t = ''; if (on2) { try { t = '🏁 Fin prévue ' + new Date(Date.now() + etaRemainingMs()).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); } catch (e) { } }
+            if (se.textContent !== t) se.textContent = t; const was = se.style.display !== 'none'; se.style.display = on2 && t ? 'block' : 'none'; if (was !== (on2 && !!t)) setTimeout(() => fitCircle(true), 0); } }
+        try { stopStatsRender(); } catch (e) { } }
       { const pr = document.getElementById('freePenteRow'), wOn = !sess.free && sess.type === 'tapis' && timerState.sessionStarted && !timerState.finished && !!curStage && !curStage.isFree;
         const pOn = (sess.free && sess.type === 'tapis') || wOn;
         if (pr) { const was = pr.style.display !== 'none'; pr.classList.toggle('hidden', !pOn); if (lcHide) { } pr.style.display = pOn ? 'flex' : 'none'; if (was !== pOn) setTimeout(() => fitCircle(true), 0); }
@@ -2636,7 +2661,7 @@
         // Tapis : la vitesse est entre les boutons − et + ; le cercle affiche le temps restant du segment
         // (ou de la séance si le haut de l'écran affiche déjà le segment)
         const spRow = tapRun && curStage && !curStage.isFree;
-        { const l = document.getElementById('lcSpdL'); if (l) { const mod = curStage && curStage.plannedSpeed !== undefined && +curStage.plannedSpeed !== +curStage.speed; const h = `<b${mod ? ' style="color:#fcd34d"' : ''}>${txt}</b><span style="font-size:.45em;font-weight:800;color:#94a3b8;margin-left:4px">km/h</span>`; if (l.innerHTML !== h) l.innerHTML = h; } }
+        { const l = document.getElementById('lcSpdL'); if (l) { const mod = curStage && curStage.plannedSpeed !== undefined && +curStage.plannedSpeed !== +curStage.speed; const h = `<b${mod ? ' style="color:#fcd34d"' : ''}>${txt}</b>`; if (l.innerHTML !== h) l.innerHTML = h; } }
         if (spRow && !showHr) { const ms = displayMode === 'stage' ? timerState.totalRemainingMs : timerState.stageRemainingMs; txt = formatMMSS(Math.max(0, Math.ceil((ms || 0) / 1000))); }
         let cInfo = null; if (!circleModes().includes(circleMode)) circleMode = 'main';
         if (circleMode !== 'main' && timerState.sessionStarted) { cInfo = dispInfo(circleMode); txt = cInfo.txt; }
@@ -2855,7 +2880,8 @@
 
     // Voix du téléphone (secours si la voix IA n'est pas prête)
     let readSpeaking = false;
-    function systemSpeak(text, rateOv) {
+    let rvWord = null;
+    function systemSpeak(text, rateOv, onWord) {
       if (!('speechSynthesis' in window)) {
         playPiercingBeep(1400, 0.18);
         return;
@@ -2883,6 +2909,7 @@
         };
         u.onend = done;
         u.onerror = done;
+        if (onWord) u.onboundary = e => { if (!e || e.name === 'sentence') return; onWord(e.charIndex); };
 
         try { if (!readSpeaking) readDuck(); } catch (e) { }
         pendingUtterances++;
@@ -4576,9 +4603,9 @@
 
     const CTL_SVG = {
       mic: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>',
-      stop: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>',
+      stop: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>',
       save: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
-      play: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>',
+      play: '<svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><polygon points="7.5 3.5 20.5 12 7.5 20.5"/></svg>',
       home: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>'
     };
     function setCtl(el, key, cls, label) {
@@ -4732,20 +4759,24 @@
           // Annuler la séance (rien n'est enregistré) et revenir à l'accueil
           icon.setAttribute('data-icon', 'x');
           btn.setAttribute('aria-label', 'Annuler la séance et revenir à l\'accueil');
-          btn.className = 'py-4 active:scale-95 transition rounded-2xl flex items-center justify-center ctl-big bg-rose-500/15 border border-rose-500/60 text-rose-200';
+          btn.className = 'py-4 active:scale-95 transition rounded-2xl flex items-center justify-center ctl-big bg-rose-600 text-white shadow-lg shadow-rose-600/30';
         } else {
           icon.setAttribute('data-icon', 'rotate-ccw');
           btn.setAttribute('aria-label', 'Recommencer');
           btn.className = big + 'ctl-big bg-slate-200 shadow-lg shadow-slate-200/20';
         }
         setCtl(mic, 'save', 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30', 'Sauvegarder la séance');
-        if (st === 'stopped') setCtl(stop, 'play', 'bg-sky-500/20 border border-sky-500/60 text-sky-200', 'Reprendre la séance');
+        if (st === 'stopped') setCtl(stop, 'play', 'bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/30', 'Reprendre la séance');
         else setCtl(stop, 'home', 'bg-slate-800 border border-slate-600 text-slate-200', 'Accueil');
       }
       mic.classList.remove('hidden'); stop.classList.remove('hidden');
       { const run = st === 'running' || st === 'paused', cr = document.getElementById('ctlRow');
         mic.classList.toggle('hidden', run); // plus de micro « parler au coach » pendant la séance
-        const pk = document.getElementById('btnCtlPocket'); if (pk) { pk.classList.toggle('hidden', !run); if (run && stop.parentNode === pk.parentNode) pk.parentNode.insertBefore(pk, stop); }
+        const pk = document.getElementById('btnCtlPocket'), lcb = document.getElementById('btnCtlLc');
+        if (pk) { pk.classList.toggle('hidden', !run); }
+        btn.classList.toggle('hidden', st === 'running'); // plus de bouton pause : le stop le remplace (Reprendre dans la fenêtre d'arrêt)
+        if (run && pk && stop.parentNode === pk.parentNode) { pk.parentNode.insertBefore(stop, pk); if (lcb) pk.parentNode.insertBefore(lcb, pk.nextSibling); }
+        else if (!run && pk && stop.parentNode === pk.parentNode) { const music = document.getElementById('btnCtlMusic'); pk.parentNode.insertBefore(stop, music); }
         document.body.classList.toggle('ctl-run', run);
         if (cr) cr.dataset.run = run ? '1' : ''; ctlGrid(); }
       refreshAllIcons();
@@ -4755,7 +4786,10 @@
       const run = cr.dataset.run === '1', mOn = run && (() => { try { return spBarOn(); } catch (e) { return false; } })();
       let pl = false; try { pl = !!sp.playing; } catch (e) { }
       if (mb) { mb.classList.toggle('hidden', !mOn); mb.textContent = pl ? '⏭' : '▶'; mb.setAttribute('aria-label', pl ? 'Morceau suivant' : 'Lancer la musique'); }
-      cr.style.gridTemplateColumns = run ? `repeat(${mOn ? 4 : 3},minmax(0,1fr))` : '';
+      const lcb = document.getElementById('btnCtlLc'), lcOn = run && ctlState() === 'running' && ((window.__lcRows || []).length > 1 || (document.body.classList.contains('rv-on') && (window.__lcRows || []).length >= 1));
+      if (lcb) lcb.classList.toggle('hidden', !lcOn);
+      const nVis = [...cr.children].filter(b => !b.classList.contains('hidden') && !b.classList.contains('col-span-3')).length;
+      cr.style.gridTemplateColumns = run ? `repeat(${Math.max(1, nVis)},minmax(0,1fr))` : '';
     }
     function musicBtn() { if (sp.playing) spCmd('next'); else spCmd('toggle'); }
     function mainCtlLeft() {
@@ -12226,7 +12260,7 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
     }
     // ---------- Barre de zone cardio
     let hrBarMode = 'inst'; try { hrBarMode = localStorage.getItem('tapis_hrbar') || 'inst'; } catch (e) { }
-    function hrBarToggle(ev) { if (ev && ev.pointerType === 'mouse' && ev.button) return; if (Date.now() - (window.__hrTgAt || 0) < 350) return; window.__hrTgAt = Date.now(); hrBarMode = hrBarMode === 'avg' ? 'inst' : 'avg'; try { localStorage.setItem('tapis_hrbar', hrBarMode); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); updateHrZoneBar(); }
+    function hrBarToggle(ev) { if (ev && ev.pointerType === 'mouse' && ev.button) return; if (Date.now() - (window.__hrTgAt || 0) < 350) return; window.__hrTgAt = Date.now(); window.__hrLabUntil = Date.now() + 3000; hrBarMode = hrBarMode === 'avg' ? 'inst' : 'avg'; try { localStorage.setItem('tapis_hrbar', hrBarMode); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); updateHrZoneBar(); }
     // Début du segment en cours (temps de séance) et cardio moyen depuis (en sautant les 30 premières secondes : le cardio monte en retard)
     function stageElapsedSec() { const st = timerState.stages[timerState.currentStageIndex]; return st ? Math.max(0, (st.durationSec * 1000 - timerState.stageRemainingMs) / 1000) : 0; }
     function hrSegAvg(minSec, skipSec = 30) {
@@ -12251,7 +12285,10 @@ Réponds uniquement en JSON : {"choix":"stop|un|deux","vitesse":0 (vitesse conse
       const FS = T ? '3rem' : '4rem';
       if (T) {
         // Au milieu : MAX ou MOY en gros, puis la comparaison ; cible moyenne = seulement le haut de la fourchette
-        const midCol = (lab, sym, col) => `<div style="display:flex;flex-direction:column;align-items:center;line-height:.9;flex:none"><span style="font-size:${FS};font-weight:900;color:#cbd5e1;letter-spacing:-.02em">${lab}</span><span style="font-size:${FS};font-weight:900;color:${col}">${sym}</span></div>`;
+        if (window.__hrLabUntil === undefined) window.__hrLabUntil = Date.now() + 4000;
+        const labOn = Date.now() < window.__hrLabUntil;
+        if (labOn) setTimeout(() => { try { updateHrZoneBar(); } catch (e) { } }, Math.max(50, window.__hrLabUntil - Date.now() + 30));
+        const midCol = (lab, sym, col) => `<div style="display:flex;flex-direction:column;align-items:center;line-height:.9;flex:none">${labOn ? `<span style="font-size:${FS};font-weight:900;color:#cbd5e1;letter-spacing:-.02em">${lab}</span>` : ''}<span style="font-size:${FS};font-weight:900;color:${col}">${sym}</span></div>`;
         const big = (txt, col) => `<span style="font-size:${FS};font-weight:900;color:${col};letter-spacing:-.03em;line-height:.9;white-space:nowrap">${txt}</span>`;
         if (avgM) { const s = val > T.hi ? '>' : val === T.hi ? '=' : '<', col = val > T.hi ? '#f87171' : val < T.lo ? '#7dd3fc' : '#34d399';
           side = midCol('MOY', s, col) + big(T.hi, col); }
@@ -20491,6 +20528,31 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       radioPlay(t); if (radio.items.length - radio.idx < 2) radioPrepare(); else radioPrefetch(); newsCtlSync();
     }
     let lcHide = false, lcSel = 'lcSpd'; try { lcSel = localStorage.getItem('tapis_lcsel') || 'lcSpd'; } catch (e) { }
+    function stopStatsRender() {
+      const box = document.getElementById('stopStats'); if (!box) return;
+      if (!document.body.classList.contains('ctl-stopped') || !timerState.sessionStarted) { if (box.dataset.h) { box.dataset.h = ''; box.innerHTML = ''; } return; }
+      const el = Math.max(0, timerState.totalSessionMs - timerState.totalRemainingMs), hm = ms => ms >= 3600e3 ? `${Math.floor(ms / 3600e3)}:${formatMMSS(Math.floor((ms % 3600e3) / 1000))}` : formatMMSS(Math.floor(ms / 1000));
+      let km = 0; try { km = kmDistanceNow() || 0; } catch (e) { }
+      const hs = (runData.hrSamples || []).map(x => x.hr).filter(Boolean), hrAvg = hs.length ? Math.round(hs.reduce((a, b) => a + b, 0) / hs.length) : 0, hrMax = hs.length ? Math.max(...hs) : 0;
+      const v = el > 60000 && km > 0.05 ? km / (el / 3600000) : 0, sess = getActiveSession() || {};
+      const T = (val, lab, col) => `<div class="ss-t"><span class="ss-v"${col ? ` style="color:${col}"` : ''}>${val}</span><span class="ss-l">${lab}</span></div>`;
+      const h = [T(hm(el), 'Temps de course', '#7dd3fc'), T(km.toFixed(2).replace('.', ','), 'km parcourus', '#6ee7b7'),
+        sess.free ? '' : T(hm(Math.ceil(timerState.totalRemainingMs / 1000) * 1000), 'Reste séance'), v ? T(formatSpeed(Math.round(v * 10) / 10).replace('.', ','), 'km/h moyen', '#fcd34d') : '',
+        hrAvg ? T(hrAvg, 'FC moyenne', '#fda4af') : '', hrMax ? T(hrMax, 'FC max', '#f87171') : '',
+        T(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), 'Heure', '#cbd5e1')].filter(Boolean).join('');
+      if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; }
+    }
+    function lcBtn() {
+      const B = document.body.classList, av = window.__lcRows || [];
+      if (B.contains('rv-on')) {
+        if (!B.contains('lc-force')) { B.add('lc-force'); }
+        else if (av.length > 1 && av.indexOf(lcSel) < av.length - 1) { lcCycle(); return; }
+        else { B.remove('lc-force'); if (av.length) { lcSel = av[0]; try { localStorage.setItem('tapis_lcsel', lcSel); } catch (e) { } } }
+        if ('vibrate' in navigator) navigator.vibrate(15); try { updateUIHeaderAndCircle(); } catch (e) { } setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); return;
+      }
+      lcCycle();
+    }
+    setInterval(() => { try { ctlGrid(); if (!document.body.classList.contains('rv-on')) document.body.classList.remove('lc-force'); } catch (e) { } }, 1000);
     function lcCycle() { const av = window.__lcRows || []; if (av.length < 2) return; lcSel = av[(av.indexOf(lcSel) + 1) % av.length]; try { localStorage.setItem('tapis_lcsel', lcSel); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); try { updateUIHeaderAndCircle(); } catch (e) { } newsCtlSync(); }
     function lcToggle() { lcHide = !lcHide; try { localStorage.setItem('tapis_lchide', lcHide ? '1' : '0'); } catch (e) { } if ('vibrate' in navigator) navigator.vibrate(15); try { updateUIHeaderAndCircle(); } catch (e) { } newsCtlSync(); setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0); }
     // Icônes pendant la séance (même ligne) : réglages du segment, news, livre audio, vidéo
@@ -20501,7 +20563,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const B = (js, ic, lab, bg, fg, bd) => `<button type="button" onclick="${js}" aria-label="${lab}" title="${lab}" style="flex:1;min-height:48px;border-radius:14px;font-size:24px;line-height:1;${bg ? `background:${bg};color:${fg};border:none` : `background:#0f172a;color:#e2e8f0;border:1px solid ${bd || '#334155'}`}">${ic}</button>`;
       const lcAvail = live && !!window.__lcAvail;
       const items = [];
-      if (lcAvail && (window.__lcRows || []).length > 1) { const nm = { lcSpd: 'vitesse', freePenteRow: 'pente', lcTime: 'durée' }; items.push(`<button type="button" onclick="lcCycle()" aria-label="Changer le réglage affiché (${nm[lcSel] || ''})" style="flex:1.6;min-height:48px;border-radius:14px;background:#334155;color:#fff;border:1px solid #475569;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:900;font-size:15px"><span style="font-size:24px;line-height:1">🎚️</span>Changer</button>`); }
+      if (false && lcAvail && (window.__lcRows || []).length > 1) { const nm = { lcSpd: 'vitesse', freePenteRow: 'pente', lcTime: 'durée' }; items.push(`<button type="button" onclick="lcCycle()" aria-label="Changer le réglage affiché (${nm[lcSel] || ''})" style="flex:1.6;min-height:48px;border-radius:14px;background:#334155;color:#fff;border:1px solid #475569;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:900;font-size:15px"><span style="font-size:24px;line-height:1">🎚️</span>Changer</button>`); }
       if (playing) { items.push(B('newsStop(false)', '⏹', 'Arrêter la news', '#a78bfa', '#160b2e')); items.push(B('newsStop(true)', '🔕', 'Plus de news pour cette séance', '', '', '#a78bfa')); }
       else if (manual) items.push(B('newsGo()', '📰', 'Lancer une news', '#a78bfa', '#160b2e'));
       if (live && window.__readGoOn) items.push(B('readManualGo()', '📖', 'Lancer le livre audio', '#38bdf8', '#04121f'));
@@ -20715,7 +20777,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
     function readViewUpdate() {
       const box = document.getElementById('readView'); if (!box) return;
       const c = readCfg();
-      const on = !!(c && c.show !== false && c.started && !readDone(c) && timerState.sessionStarted && !timerState.finished);
+      const on = !!(c && c.show !== false && c.started && !rp.stopped && !readDone(c) && timerState.sessionStarted && !timerState.finished);
       box.classList.toggle('on', on);
       const K = readKeep(c), B = document.body.classList;
       if (B.contains('rv-on') !== on) setTimeout(() => { try { fitCircle(true); } catch (e) { } }, 0);
@@ -20738,7 +20800,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       }
       const paused = readIsAi(c) ? !rp.playing : !isSpeaking();
       void label; head.textContent = `📖 ${Math.round(readProgress(c) * 100)} %${paused ? ' ⏸' : ''}`;
-      { const pb = document.getElementById('rvPlayBtn'); if (pb) { pb.textContent = rp.userPause ? '▶ Reprendre' : '⏸ Pause'; pb.style.background = rp.userPause ? '#0ea5e9' : '#0f172a'; pb.style.color = rp.userPause ? '#04131f' : '#e2e8f0'; pb.setAttribute('aria-label', rp.userPause ? 'Reprendre la lecture' : 'Pause lecture'); } }
+      { const pb = document.getElementById('rvPlayBtn'); if (pb) { const ic = rp.userPause ? '<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><polygon points="7.5 3.5 20.5 12 7.5 20.5"/></svg>' : '<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="4" width="4.5" height="16" rx="1.4"/><rect x="14" y="4" width="4.5" height="16" rx="1.4"/></svg>'; if (pb.dataset.ic !== String(!!rp.userPause)) { pb.dataset.ic = String(!!rp.userPause); pb.innerHTML = ic; } pb.style.background = rp.userPause ? '#0ea5e9' : '#0f172a'; pb.style.color = rp.userPause ? '#04131f' : '#e2e8f0'; pb.setAttribute('aria-label', rp.userPause ? 'Reprendre la lecture' : 'Pause lecture'); } }
       const key = text.length + '|' + text.slice(0, 60);
       if (rv.key !== key) {
         rv.key = key; rv.idx = -1; rv.jump = true; rv.sents = readSents(text);
@@ -20750,6 +20812,19 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       const SB = secA ? readBounds(secA, rv.sents) : null;
       if (SB) { idx = 0; for (let i = 0; i < SB.length; i++) if (SB[i] <= tA + 0.15) idx = i; }
       else { for (let i = 0; i < rv.w.length; i++) { acc += rv.w[i]; if (acc / rv.tot > f) { idx = i; break; } idx = i; } }
+      // Voix du téléphone : le navigateur donne la position exacte du mot prononcé → mot en bleu, 100 % synchro
+      if (rvWord && rvWord.c >= 0 && isSpeaking() && Date.now() - rvWord.at < 8000 && text.includes(rvWord.t)) {
+        const full = rvWord.t, ci = rvWord.c, sents = readSents(full); let off = 0, si = 0;
+        for (let k = 0; k < sents.length; k++) { const p0 = full.indexOf(sents[k], off); if (p0 < 0) break; if (p0 <= ci) { si = k; off = p0; } else break; }
+        const sent = sents[si] || full, wIdxChar = ci - off, words = sent.split(/(\s+)/);
+        const cpl = Math.max(12, Math.floor((body.clientWidth || 320) / ((c.fontSize || 22) * 0.56))), maxW = Math.max(6, Math.floor(cpl * 3 / 6.2));
+        let pos = 0, wi = 0; const W = []; words.forEach(x => { if (/\S/.test(x)) { if (pos <= wIdxChar) wi = W.length; W.push(x); } pos += x.length; });
+        const st0 = W.length > maxW ? Math.max(0, Math.min(W.length - maxW, wi - Math.floor(maxW / 3))) : 0;
+        const html = (st0 ? '… ' : '') + W.slice(st0, st0 + maxW).map((x, k) => k + st0 === wi ? `<span class="rv-w">${plEsc(x)}</span>` : plEsc(x)).join(' ') + (st0 + maxW < W.length ? ' …' : '');
+        const key2 = si + '|' + wi; if (rv.wkey !== key2 || !body.firstChild) { rv.wkey = key2; rv.idx = -2; body.innerHTML = `<span class="rv-cur">${html}</span>`; }
+        return;
+      }
+      rv.wkey = '';
       if (idx !== rv.idx || !body.firstChild) { rv.idx = idx; body.innerHTML = `<span class="rv-cur">${plEsc(rv.sents[idx] || '')}</span>`; body.scrollTop = 0; }
     }
     setInterval(() => { try { readViewUpdate(); } catch (e) { } }, 400);
@@ -20830,6 +20905,10 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
         <div style="display:flex;gap:6px"><input id="rdUrl" class="pm-in" value="${plEsc(c.url || '')}" placeholder="🔗 Lien d'une page ou d'un Google Doc" style="flex:1;height:44px;font-size:13px"><button type="button" onclick="readImportUrl()" aria-label="Importer" style="width:50px;border-radius:12px;border:none;background:${col};color:#04121f;font-weight:900;font-size:18px">⬇️</button></div>
         <textarea id="rdText" rows="5" class="pm-in" oninput="readEstimate()" onchange="readAutoSave(true)" style="height:auto;padding:10px 12px;font-weight:500;font-size:14px" placeholder="…ou colle ton texte ici">${plEsc(c.text || '')}</textarea>
         <div id="rdEst" style="font-size:12px;color:#94a3b8;line-height:1.4"></div>
+        <div style="display:flex;gap:6px;align-items:center"><span style="font-size:13px;font-weight:800;color:#cbd5e1;white-space:nowrap">🌍 Traduire en</span>
+          <select id="rdLang" class="pm-in" style="flex:1;height:44px;font-size:14px">${['Français', 'Anglais', 'Espagnol', 'Allemand', 'Italien', 'Portugais', 'Néerlandais'].map(l => `<option${(appData.audioSettings.readLang || 'Français') === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <button type="button" id="rdTrBtn" onclick="readTranslate()" style="height:44px;padding:0 12px;border-radius:12px;border:none;background:${col};color:#04121f;font-weight:900;font-size:14px">Traduire</button></div>
+        ${c.origText ? `<button type="button" onclick="readRestoreOrig()" style="align-self:flex-start;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#cbd5e1;font-weight:800;font-size:12.5px">↩ Revenir au texte d'origine</button>` : ''}
         ${lab('Début')}${grid(2, seg('rdStart', 'begin', c.start === 'manual' ? 'manual' : 'begin', '🏁 Au départ') + seg('rdStart', 'manual', c.start === 'manual' ? 'manual' : 'begin', '👆 Au bouton'))}
         <input type="hidden" id="rdMin" value="${c.min || 10}">
         ${lab('Voix')}${grid(2, seg('rdVoice', 'ai', c.voice, '🤖 Voix IA') + seg('rdVoice', 'phone', c.voice, '📱 Téléphone'))}
@@ -20849,13 +20928,34 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
         <div id="rdState"></div>
         ${words ? `<button type="button" onclick="if(confirm('Retirer le texte ?')){readSave(false);mediaRender()}" style="min-height:40px;border:none;background:none;color:#94a3b8;font-size:13px;font-weight:700">🗑 Retirer le texte</button>` : ''}`;
     }
-    function readManualGo() { const c = readCfg(); if (!c) return; rp.go = true; rp.userPause = false; readTick.lastEnd = 0; rp.lastAnnEnd = 0; rp.introEnd = Date.now() - 5000; rp.introSpk = true; showToast('📖 Lecture lancée'); readGoBtnSync(); }
-    function readGoBtnSync() { const b = document.getElementById('readGoBtn'); if (!b) return; const c = readCfg(); const on = !!(c && c.start === 'manual' && !c.started && !rp.go && timerState.sessionStarted && !timerState.finished); b.style.display = 'none'; window.__readGoOn = on; }
+    function readManualGo() { const c = readCfg(); if (!c) return; rp.go = true; rp.userPause = false; rp.stopped = false; readTick.lastEnd = 0; rp.lastAnnEnd = 0; rp.introEnd = Date.now() - 5000; rp.introSpk = true; showToast('📖 Lecture lancée'); readGoBtnSync(); }
+    function readGoBtnSync() { const b = document.getElementById('readGoBtn'); if (!b) return; const c = readCfg(); const on = !!(c && ((c.start === 'manual' && !c.started && !rp.go) || rp.stopped) && !readDone(c) && timerState.sessionStarted && !timerState.finished); b.style.display = 'none'; window.__readGoOn = on; }
     setInterval(() => { try { readGoBtnSync(); } catch (e) { } }, 1000);
     function readSet(id, v) {
       const e = document.getElementById(id); if (e) e.value = v;
       readAutoSave(false); mediaRender();
     }
+    async function readTranslate() {
+      const ta = document.getElementById('rdText'), t = String((ta && ta.value) || '').trim(), lang = (document.getElementById('rdLang') || {}).value || 'Anglais';
+      if (t.length < 3) { showToast('Ajoute d\'abord un texte'); return; }
+      if (!getGeminiKey()) { showToast('Clé Gemini nécessaire (Voix & réglages)'); return; }
+      appData.audioSettings.readLang = lang;
+      const b = document.getElementById('rdTrBtn'); if (b) { b.disabled = true; b.textContent = '⏳'; }
+      const parts = []; let cur = ''; t.split(/\n{2,}/).forEach(p => { if ((cur + '\n\n' + p).length > 6000 && cur) { parts.push(cur); cur = p; } else cur = cur ? cur + '\n\n' + p : p; }); if (cur) parts.push(cur);
+      const out = [];
+      try {
+        for (let i = 0; i < parts.length; i++) {
+          showToast(`🌍 Traduction en ${lang.toLowerCase()}… ${parts.length > 1 ? `${i + 1}/${parts.length}` : ''}`);
+          const r = await geminiText([{ text: `Traduis fidèlement ce texte en ${lang.toLowerCase()}, dans un style naturel et agréable à écouter à voix haute. Garde les paragraphes. Réponds uniquement avec la traduction, sans commentaire.\n\n${parts[i]}` }], { maxTokens: 8000 });
+          out.push(String(r || '').trim());
+        }
+      } catch (e) { showToast('Traduction impossible, réessaie'); if (b) { b.disabled = false; b.textContent = 'Traduire'; } return; }
+      const orig = (readCfg() && readCfg().origText) || t;
+      ta.value = out.join('\n\n'); readAutoSave(true);
+      const c = readCfg(); if (c) { c.origText = orig; c.lang = lang; saveAppData(); }
+      try { mediaRender(); } catch (e) { } showToast(`✓ Texte traduit en ${lang.toLowerCase()}`);
+    }
+    function readRestoreOrig() { const c = readCfg(), ta = document.getElementById('rdText'); if (!c || !c.origText || !ta) return; ta.value = c.origText; readAutoSave(true); const c2 = readCfg(); if (c2) { delete c2.origText; delete c2.lang; saveAppData(); } try { mediaRender(); } catch (e) { } showToast('↩ Texte d\'origine'); }
     function readAutoSave(soft) {
       const t = ((document.getElementById('rdText') || {}).value || '').trim();
       if (t.length >= 3) { readSave(true, false, true); }
@@ -20950,6 +21050,14 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       else if (!readIsAi(c)) c.pos = Math.max(0, (c.pos || 0) - Math.max(wasSpk ? 1 : 0, k));
       readTick.lastEnd = 0;
     }
+    function readStopBtn() {
+      const c = readCfg(); if (!c) return;
+      rp.userPause = true; rp.stopped = true; readPause(0.5); rp.allowed = false;
+      if ((!readIsAi(c) || c.fallback) && readPhoneSpeaking()) readPhoneRewind(c, 1);
+      try { if ('speechSynthesis' in window && !readIsAi(c)) speechSynthesis.cancel(); } catch (e) { }
+      saveAppData(); readViewUpdate(); updateReadBtn(); try { newsCtlSync(); } catch (e) { }
+      showToast('⏹ Livre arrêté · 📖 sous la zone cardio pour reprendre');
+    }
     function readUserToggle() {
       const c = readCfg(); if (!c) return;
       rp.userPause = !rp.userPause;
@@ -20985,7 +21093,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
       if (readIsAi(c)) {
         if (c.fallback && c.fbPos < c.fallback.length) { // partie impossible à générer : lue par la voix du téléphone
           if (isSpeaking() || Date.now() - (readTick.lastEnd || 0) < 1500) return;
-          const tx = c.fallback[c.fbPos]; logSpoken(tx); systemSpeak(tx, rate); c.fbPos++; readTick.lastEnd = Date.now(); readTick.spkUntil = Date.now() + tx.split(/\s+/).length / 150 * 60000 / rate + 3000; c.started = true;
+          const tx = c.fallback[c.fbPos]; logSpoken(tx); systemSpeak(tx, rate, ci => { rvWord = { t: tx, c: ci, at: Date.now() }; }); rvWord = { t: tx, c: -1, at: Date.now() }; c.fbPos++; readTick.lastEnd = Date.now(); readTick.spkUntil = Date.now() + tx.split(/\s+/).length / 150 * 60000 / rate + 3000; c.started = true;
           if (c.fbPos >= c.fallback.length) { c.fallback = null; c.aiPos = { s: c.aiPos.s + 1, t: 0 }; }
           saveAppData(); updateReadBtn(); return;
         }
@@ -20996,7 +21104,7 @@ Réponds uniquement avec un tableau JSON de chaînes de caractères.`; })();
         const txt = c.chunks[c.pos];
         const estMs = txt.split(/\s+/).length / 150 * 60000 / rate;
         if (remMs < Math.max(25000, estMs + 10000)) return;
-        logSpoken(txt); systemSpeak(txt, rate); c.pos++; readTick.lastEnd = Date.now(); readTick.spkUntil = Date.now() + estMs + 3000; c.started = true;
+        logSpoken(txt); systemSpeak(txt, rate, ci => { rvWord = { t: txt, c: ci, at: Date.now() }; }); rvWord = { t: txt, c: -1, at: Date.now() }; c.pos++; readTick.lastEnd = Date.now(); readTick.spkUntil = Date.now() + estMs + 3000; c.started = true;
       saveAppData(); updateReadBtn();
       if (readDone(c)) setTimeout(() => showToast('📖 Texte entièrement lu'), 1500);
     }
