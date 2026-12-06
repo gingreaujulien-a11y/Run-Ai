@@ -15829,7 +15829,8 @@ ${analysisFormatPrompt()}${captureHrPrompt(nShots)}`;
         rows.forEach(r => { const sg = seg.find(x => x.i === r.seg); if (!(r.v > 2) && sg && sg.target) r.v = sg.target; });
         let k = 0; rows.forEach((r, i) => { if (i) k += (r.v || 0) * (r.t - rows[i - 1].t) / 3600; r.km = k; });
       } else
-      if (!hasKm) { let k = 0; rows.forEach((r, i) => { if (i) k += (r.v || 0) * (r.t - rows[i - 1].t) / 3600; r.km = k; }); }
+      // tapis (pas d'altitude) : la vitesse enregistrée est celle réglée → distance recalculée depuis elle (toujours cohérente, et suit les corrections)
+      if (!hasKm || (!hasEle && opts.tapis !== false && rows.filter(r => r.v > 2).length >= rows.length * 0.5)) { let k = 0; rows.forEach((r, i) => { if (i) k += (r.v || 0) * (r.t - rows[i - 1].t) / 3600; r.km = k; }); }
       rows.forEach((r, i) => {
         if (!hasEle) { r.g = opts.pente ? treadmillGrade(opts.pente) : 0; r.gShow = opts.pente || 0; return; }
         let a = i, b = i;
