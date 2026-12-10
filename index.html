@@ -14704,12 +14704,26 @@ Si aucune capture ne montre le cardio, mets "fc_moy":0. Si aucune ne montre l'al
       return out.join(' et ');
     }
     // Onglet Cardio d'une séance faite : ajouter une capture du cardio de la montre
+    // Sélecteur de capture unique, posé hors des écrans redessinés : il survit aux rafraîchissements
+    // (avant, le champ fichier était recréé pendant que le sélecteur de photos était ouvert et le choix était perdu)
+    function shotPick(kind, key, btn) {
+      let i = document.getElementById('shotPickInput');
+      if (!i) { i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.id = 'shotPickInput'; i.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0'; document.body.appendChild(i); }
+      i.value = '';
+      i.onchange = () => {
+        const files = Array.from(i.files || []); if (!files.length) return;
+        showToast(`📷 ${files.length > 1 ? files.length + ' captures reçues' : 'Capture reçue'} : lecture en cours…`);
+        const proxy = { files, value: '' };
+        if (kind === 'hr') histHrShotAdd(key, proxy); else histDataShotAdd(key, proxy);
+      };
+      i.click();
+    }
     function histHrShotHtml(hh, item) {
       if (item.live || !(hh.id || item.rawIdx >= 0)) return '';
       const key = hh.id || '#' + item.rawIdx, hs = hh.hrShot;
       return `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:10px 12px;border-radius:14px;background:#0f172a;border:1px solid #1e293b">
         ${hs ? `<span style="font-size:12px;font-weight:700;color:#94a3b8">📷 Capture lue${hs.fc_moy ? ` : moyenne ${hs.fc_moy}` : ''}${hs.fc_max ? `, max ${hs.fc_max}` : ''}${hs.courbe ? ', courbe' : ''}${hs.zones_min ? ', minutes par zone' : ''}</span>` : ''}
-        <label style="min-height:46px;border-radius:12px;border:1px solid rgba(251,113,133,.5);background:rgba(251,113,133,.1);color:#fda4af;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer">📷 ${hs ? 'Remplacer la capture du cardio' : 'Ajouter une capture du cardio'}<input type="file" accept="image/*" multiple style="display:none" onchange="histHrShotAdd('${key}', this)"></label>
+        <button type="button" onclick="shotPick('hr','${key}', this)" style="min-height:46px;border-radius:12px;border:1px solid rgba(251,113,133,.5);background:rgba(251,113,133,.1);color:#fda4af;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%">📷 ${hs ? 'Remplacer la capture du cardio' : 'Ajouter une capture du cardio'}</button>
         <span style="font-size:11px;color:#64748b;line-height:1.35">Capture de ta montre (courbe cardio, zones, moyenne/max) : le cardio, les zones et l'analyse seront recalculés.</span></div>`;
     }
     function histDataShotHtml(hh, item) {
@@ -14718,7 +14732,7 @@ Si aucune capture ne montre le cardio, mets "fc_moy":0. Si aucune ne montre l'al
       return `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:12px;border-radius:16px;background:#0f172a;border:1px solid #1e293b">
         <span style="font-size:12px;font-weight:900;color:#94a3b8;letter-spacing:.5px">📷 DONNÉES DE TA MONTRE</span>
         ${read.length ? `<span style="font-size:12.5px;font-weight:700;color:#7dd3fc">Capture lue : ${read.join(' · ')}${hh.watchKm ? ' · distance de la séance recalée sur la montre' : ''}</span>` : ''}
-        <label style="min-height:48px;border-radius:12px;border:1px solid rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:#bae6fd;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-align:center;padding:0 10px">📷 Ajouter une capture (vitesse, profil, infos)<input type="file" accept="image/*" multiple style="display:none" onchange="histDataShotAdd('${key}', this)"></label>
+        <button type="button" onclick="shotPick('data','${key}', this)" style="min-height:48px;border-radius:12px;border:1px solid rgba(56,189,248,.55);background:rgba(56,189,248,.12);color:#bae6fd;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-align:center;padding:0 10px;width:100%">📷 Ajouter une capture (vitesse, profil, infos)</button>
         <span style="font-size:11.5px;color:#64748b;line-height:1.4">Graphique de vitesse ou d'allure, profil d'altitude, ou écran de résumé (distance, durée, D+) : la distance, la vitesse, le profil et l'analyse de la séance sont mis à jour avec les valeurs de la montre.</span>
         ${hh.orig ? `<button type="button" onclick="histRestoreOrig('${key}')" style="min-height:40px;border-radius:12px;border:1px solid #475569;background:transparent;color:#cbd5e1;font-weight:800;font-size:13px">↩️ Revenir aux mesures d'origine de l'app</button>` : ''}</div>`;
     }
