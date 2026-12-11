@@ -434,6 +434,7 @@
     <button type="button" id="homeResultsBtn" onclick="openTodayResults()" class="hidden w-full rounded-2xl font-extrabold text-[15px] active:scale-95" style="min-height:52px;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.55);color:#a7f3d0">📊 Voir les résultats de ta séance du jour</button>
     <button type="button" id="homeChatBig" onclick="openCoachChat()" style="display:none" class="hidden w-full rounded-2xl font-extrabold text-[15px] active:scale-95 flex items-center justify-center gap-2" style="min-height:50px;background:rgba(139,92,246,.15);border:1px solid rgba(167,139,250,.55);color:#ddd6fe">💬 Discuter avec le coach</button>
     <div id="homeRecovery" class="hidden" style="display:flex;flex-direction:column;gap:10px"><div id="recSubBar" class="hsub"></div><div id="recSubBody" style="display:flex;flex-direction:column;gap:8px"></div><div id="homeSleepHost"></div></div>
+    <div id="homeBackupWarn" style="display:none"></div>
     <div id="homeLastRun" class="hidden"></div>
     <button type="button" id="homeProfUpd" onclick="openProfUpdModal()" class="hidden" style="min-height:46px;border-radius:16px;border:1px solid rgba(34,211,238,.5);background:rgba(34,211,238,.1);color:#a5f3fc;font-weight:900;font-size:14px"></button>
     <div id="homeFeelHost"></div>
@@ -1725,6 +1726,8 @@
               <button type="button" onclick="exportAppData()" class="pm-btn">⬇️ Exporter</button>
               <label class="pm-btn flex items-center justify-center cursor-pointer">⬆️ Importer<input type="file" accept="application/json,.json" class="hidden" onchange="importAppData(this)"></label>
             </div>
+            <button type="button" onclick="bkRestoreManual()" class="pm-btn">🛟 Restaurer la copie de secours</button>
+            <div id="bkInfo" class="text-[12px] text-slate-400" style="line-height:1.4"></div>
             <button type="button" onclick="installApp()" class="pm-btn">📲 Installer sur l'écran d'accueil (aide)</button>
           </div>
         </div>
@@ -2053,18 +2056,20 @@
     });
 
     function initApp() {
-      let savedData = null;
-      try { savedData = localStorage.getItem('tapis_coach_data_v3'); } catch (e) {}
+      let savedData = null, readFail = false;
+      try { savedData = localStorage.getItem('tapis_coach_data_v3'); } catch (e) { readFail = true; }
       if (savedData) {
         try {
           appData = JSON.parse(savedData);
         } catch(e) {
           console.warn("Restauration des données par défaut", e);
+          readFail = true; // données illisibles : on ne les écrase pas, la copie de secours peut les remplacer
           appData = JSON.parse(JSON.stringify(DEFAULT_APP_DATA));
         }
       }
       sanitizeData();
-      saveAppData();
+      if (readFail) saveAppData.blocked = true; else saveAppData();
+      setTimeout(() => { try { bkCheckRestore(!savedData || readFail); } catch (e) { } }, 1200);
 
       refreshAllIcons();
       setupAppIconAndManifest();
@@ -2139,7 +2144,51 @@
         if (x.cardio.moy) x.cardio = { moy: null, max: x.cardio.max || x.cardio.moy[1] };
       } catch (e) { }
     }
+    // ===== Copie de secours (base séparée du stockage principal) =====
+    function bkDb() { return new Promise((res, rej) => { try { const r = indexedDB.open('runai_backup', 1); r.onupgradeneeded = () => { try { r.result.createObjectStore('snap'); } catch (e) { } }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+    async function bkPut(key, val) { const db = await bkDb(); return new Promise(res => { const tx = db.transaction('snap', 'readwrite'); tx.objectStore('snap').put(val, key); tx.oncomplete = () => res(true); tx.onerror = () => res(false); }); }
+    async function bkGet(key) { const db = await bkDb(); return new Promise(res => { const tx = db.transaction('snap', 'readonly'), q = tx.objectStore('snap').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
+    function bkMeta(d) { return { n: ((d && d.history) || []).length, s: ((d && d.sessions) || []).length, at: Date.now() }; }
+    function bkSchedule() {
+      clearTimeout(bkSchedule.t);
+      bkSchedule.t = setTimeout(async () => {
+        try {
+          const m = bkMeta(appData); if (!m.n && !m.s) return;
+          const prev = await bkGet('latest');
+          // une copie qui ferait perdre beaucoup de séances d'un coup n'écrase pas la précédente : on la garde à côté
+          if (prev && prev.meta && prev.meta.n >= 3 && m.n < prev.meta.n * 0.5) { await bkPut('suspect', { meta: m, data: JSON.stringify(appData) }); return; }
+          const snap = { meta: m, data: JSON.stringify(appData) };
+          await bkPut('latest', snap);
+          await bkPut('day' + new Date().getDay(), snap); // une copie par jour de la semaine (7 jours)
+        } catch (e) { console.warn('copie de secours', e); }
+      }, 4000);
+    }
+    async function bkBest() {
+      let best = null;
+      for (const k of ['latest', 'day0', 'day1', 'day2', 'day3', 'day4', 'day5', 'day6']) { try { const x = await bkGet(k); if (x && x.meta && (!best || x.meta.n > best.meta.n || (x.meta.n === best.meta.n && x.meta.at > best.meta.at))) best = x; } catch (e) { } }
+      return best;
+    }
+    async function bkCheckRestore(emptyStart) {
+      const cur = bkMeta(appData), best = await bkBest();
+      if (!best || !best.meta || !best.meta.n) { saveAppData.blocked = false; return; }
+      const lost = best.meta.n - cur.n;
+      if ((emptyStart || saveAppData.blocked || cur.n === 0 || (lost >= 3 && cur.n < best.meta.n * 0.6)) && lost > 0) {
+        const d = new Date(best.meta.at), when = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        if (confirm(`⚠️ Tes données semblent avoir été effacées (${cur.n} séance${cur.n > 1 ? 's' : ''} dans l'historique).\n\nUne copie de secours du ${when} contient ${best.meta.n} séances.\n\nRestaurer cette copie ?`)) {
+          try { appData = JSON.parse(best.data); sanitizeData(); saveAppData.blocked = false; saveAppData(); try { reloadChrono(); } catch (e) { } try { renderHome(); updateHistoryTable(); } catch (e) { } showToast(`✓ ${best.meta.n} séances restaurées`); return; } catch (e) { showToast('Copie de secours illisible'); }
+        } else { saveAppData.blocked = false; try { await bkPut('latest', { meta: bkMeta(appData), data: JSON.stringify(appData) }); } catch (e) { } } // refusé : l'état actuel devient la référence
+      }
+      saveAppData.blocked = false;
+    }
+    async function bkRestoreManual() {
+      const best = await bkBest(); if (!best) { showToast('Aucune copie de secours sur ce téléphone'); return; }
+      const d = new Date(best.meta.at);
+      if (!confirm(`Restaurer la copie de secours du ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} (${best.meta.n} séances) ? Les données actuelles seront remplacées.`)) return;
+      appData = JSON.parse(best.data); sanitizeData(); saveAppData.blocked = false; saveAppData(); try { reloadChrono(); renderHome(); updateHistoryTable(); } catch (e) { } showToast(`✓ ${best.meta.n} séances restaurées`);
+    }
     function saveAppData() {
+      if (saveAppData.blocked) return;
+      try { bkSchedule(); } catch (e) { }
       try { (appData.sessions || []).forEach(fixShortCardio); } catch (e) { }
       try { (appData.sessions || []).forEach(x => { if (!x.wcIn && isLongRunSess(x)) longRunIncludeWarmCool(x); if (isLongRunSess(x) && ((+x.chauffe || 0) + (+x.recup || 0)) > 0) longRunNoWarm(x); }); } catch (e) { }
       try { localStorage.setItem('tapis_coach_data_v3', JSON.stringify(appData)); }
@@ -22616,7 +22665,25 @@ Réponds uniquement en JSON : {"reponse":"…","action":{"type":"aucune","cible"
       if (bar.innerHTML !== html) bar.innerHTML = html;
     }
     setInterval(() => { try { if (document.body.classList.contains('home')) homeTabsSync(); } catch (e) { } }, 1500);
+    function backupWarnRender() {
+      const el = document.getElementById('homeBackupWarn'); if (!el) return;
+      const n = (appData.history || []).length, last = +appData.lastExportAt || 0, days = last ? Math.floor((Date.now() - last) / 86400000) : null;
+      const on = n >= 2 && (!last || days >= 7);
+      el.style.display = on ? 'block' : 'none'; if (!on) return;
+      el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.5);color:#fde68a;font-size:13px;line-height:1.35"><span style="font-size:22px">💾</span><span style="flex:1">${last ? `Dernière sauvegarde il y a ${days} jours.` : 'Aucune sauvegarde de tes séances.'} Garde une copie dans ton téléphone en cas de problème.</span><button type="button" onclick="exportAppData()" style="min-height:42px;padding:0 12px;border-radius:12px;border:none;background:#fbbf24;color:#1a1204;font-weight:900;font-size:13px;white-space:nowrap">Sauvegarder</button></div>`;
+    }
+    async function bkInfoRender() {
+      const el = document.getElementById('bkInfo'); if (!el) return;
+      let pers = null; try { pers = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (e) { }
+      let best = null; try { best = await bkBest(); } catch (e) { }
+      const last = +appData.lastExportAt || 0;
+      el.innerHTML = [pers === true ? '🔒 Chrome protège les données de l\'appli.' : pers === false ? '⚠️ Chrome peut effacer les données de l\'appli s\'il manque de place : exporte régulièrement.' : '',
+        best ? `🛟 Copie de secours : ${best.meta.n} séances (${new Date(best.meta.at).toLocaleDateString('fr-FR')}).` : '',
+        last ? `💾 Dernière sauvegarde exportée : ${new Date(last).toLocaleDateString('fr-FR')}.` : '💾 Aucune sauvegarde exportée.'].filter(Boolean).join('<br>');
+    }
+    setInterval(() => { try { bkInfoRender(); } catch (e) { } }, 5000);
     function renderHome() {
+      try { backupWarnRender(); } catch (e) { }
       try { homeDayCheck(); } catch (e) { }
       try { renderHome0(); } finally { try { homeSessTilesApply(); } catch (e) { console.warn(e); } try { if (document.body.classList.contains('home') || document.getElementById('homeTodayMore')) homeTodayMoreRender(timerState.sessionStarted && !timerState.finished); } catch (e) { } try { homeTabsSync(); } catch (e) { } }
     }
@@ -23306,6 +23373,7 @@ Réponds uniquement en JSON : {"decision":"garder|adapter|remplacer","avis":"2 �
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `chrono_tapis_sauvegarde_${toISODateLocal(new Date())}.json`;
+        appData.lastExportAt = Date.now(); saveAppData(); setTimeout(() => { try { renderHome(); } catch (e) { } }, 300);
         document.body.appendChild(a);
         a.click();
         a.remove();
